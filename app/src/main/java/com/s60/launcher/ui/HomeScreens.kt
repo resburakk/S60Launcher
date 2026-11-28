@@ -15,6 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -103,7 +110,12 @@ fun HomeScreen(
                 )
             }
     ) {
-        Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
+        // çubuk gizliyken kamera deliğinin altında kal
+        Box(
+            Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(
+                WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+            )
+        ) {
             val extras = HomeExtras(
                 signal = signal,
                 wlan = wlan,

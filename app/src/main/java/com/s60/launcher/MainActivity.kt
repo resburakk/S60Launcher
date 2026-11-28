@@ -80,7 +80,8 @@ class MainActivity : ComponentActivity() {
 
             Column(Modifier.fillMaxSize()) {
             // Bildirim çubuğu gizliyse, bilgileri S60 tarzı kendi şeridimizde göster
-            if (!showBar) StatusStrip(repo)
+            // Ana ekranda büyük N95/N96 başlığı zaten saat, sinyal ve pili gösteriyor: şerit sadece diğer ekranlarda
+            if (!showBar && screen.value != Screen.HOME) StatusStrip(repo)
             Box(Modifier.weight(1f).fillMaxWidth()) {
             AnimatedContent(
                 targetState = screen.value,
