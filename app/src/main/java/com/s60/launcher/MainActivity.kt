@@ -23,11 +23,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.s60.launcher.ui.HomeScreen
+import com.s60.launcher.ui.MediaScreen
 import com.s60.launcher.ui.MenuScreen
 import com.s60.launcher.ui.SettingsScreen
 import kotlinx.coroutines.launch
 
-enum class Screen { HOME, MENU, SETTINGS }
+enum class Screen { HOME, MENU, SETTINGS, MEDIA }
 
 class MainActivity : ComponentActivity() {
 
@@ -36,6 +37,8 @@ class MainActivity : ComponentActivity() {
     private val screen = mutableStateOf(Screen.HOME)
     private val operator = mutableStateOf("")
     private var settingsFrom = Screen.HOME
+    private var mediaFrom = Screen.HOME
+    private var menuSearch = false
 
     private val callback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String?, user: UserHandle?) = reload()
@@ -81,8 +84,10 @@ class MainActivity : ComponentActivity() {
                             repo = repo,
                             prefs = prefs,
                             operator = operator.value,
-                            onOpenMenu = { screen.value = Screen.MENU },
+                            onOpenMenu = { menuSearch = false; screen.value = Screen.MENU },
                             onOpenSettings = { settingsFrom = Screen.HOME; screen.value = Screen.SETTINGS },
+                            onOpenSearch = { menuSearch = true; screen.value = Screen.MENU },
+                            onOpenMedia = { mediaFrom = Screen.HOME; screen.value = Screen.MEDIA },
                         )
                     }
                     Screen.MENU -> MenuScreen(
@@ -90,6 +95,13 @@ class MainActivity : ComponentActivity() {
                         prefs = prefs,
                         onExit = { screen.value = Screen.HOME },
                         onOpenSettings = { settingsFrom = Screen.MENU; screen.value = Screen.SETTINGS },
+                        onOpenMedia = { mediaFrom = Screen.MENU; menuSearch = false; screen.value = Screen.MEDIA },
+                        startSearch = menuSearch,
+                    )
+                    Screen.MEDIA -> MediaScreen(
+                        repo = repo,
+                        prefs = prefs,
+                        onExit = { screen.value = mediaFrom },
                     )
                     Screen.SETTINGS -> SettingsScreen(
                         repo = repo,

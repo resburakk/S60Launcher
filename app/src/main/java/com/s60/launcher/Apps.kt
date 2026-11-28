@@ -51,17 +51,24 @@ sealed class MenuItem {
 /** Rol: telefonun varsayılan uygulamaları (rehber, mesaj, kamera...) */
 enum class Role { CONTACTS, SMS, DIALER, CAMERA, GALLERY, BROWSER, SETTINGS, CALENDAR, MUSIC, CLOCK }
 
+/** N95 8GB kılavuzundaki klasörler: Müzik, Medya, Uygulamalar, Araçlar (+ N-Gage yerine Oyunlar) */
 object Folders {
-    const val TOOLS = "Araçlar"
-    const val MEDIA = "Multimedya"
+    const val MUSIC = "Müzik"
+    const val MEDIA = "Medya"
     const val APPS = "Uygulamalar"
-    const val NAVI = "Navigasyon"
+    const val TOOLS = "Araçlar"
     const val GAMES = "Oyunlar"
-    const val SOCIAL = "İletişim"
-    const val OFFICE = "Ofis"
-    const val NEWS = "Haberler"
 
-    val ORDER = listOf(TOOLS, MEDIA, APPS, NAVI, GAMES, SOCIAL, OFFICE, NEWS)
+    val ORDER = listOf(MUSIC, MEDIA, APPS, TOOLS, GAMES)
+}
+
+/** Kayıtlı sıraya göre diz: kayıtlı olanlar önce (kayıt sırasıyla), yeniler sonda (varsayılan sırayla) */
+fun <T> applyOrder(items: List<T>, order: List<String>, idOf: (T) -> String): List<T> {
+    if (order.isEmpty()) return items
+    val pos = order.withIndex().associate { it.value to it.index }
+    val known = items.filter { idOf(it) in pos }.sortedBy { pos[idOf(it)] }
+    val rest = items.filter { idOf(it) !in pos }
+    return known + rest
 }
 
 class AppRepository(private val context: Context) {
@@ -151,7 +158,10 @@ class AppRepository(private val context: Context) {
                 custom == Prefs.TOP -> topApps += app
                 custom != null -> folders.getOrPut(custom) { mutableListOf() } += app
                 app.key in pinnedKeys -> Unit // aşağıda en başa eklenecek
-                prefs.autoFolders -> folders.getOrPut(autoFolderFor(app)) { mutableListOf() } += app
+                prefs.autoFolders -> {
+                    val f = autoFolderFor(app)
+                    if (f == null) topApps += app else folders.getOrPut(f) { mutableListOf() } += app
+                }
                 else -> topApps += app
             }
         }
@@ -166,10 +176,10 @@ class AppRepository(private val context: Context) {
         }
         folderNames.forEach { name ->
             val list = folders[name].orEmpty()
-            if (list.isNotEmpty()) result += MenuItem.Folder(name, list)
+            if (list.isNotEmpty()) result += MenuItem.Folder(name, applyOrder(list, prefs.orderFor(name)) { it.key })
         }
         topApps.sortedWith { a, b -> collator.compare(a.label, b.label) }.forEach { result += MenuItem.App(it) }
-        return result
+        return applyOrder(result, prefs.orderFor(Prefs.TOP)) { it.id }
     }
 
     fun folderNames(prefs: Prefs): List<String> {
@@ -177,22 +187,24 @@ class AppRepository(private val context: Context) {
         return (Folders.ORDER + custom).distinct()
     }
 
-    private fun autoFolderFor(app: AppEntry): String = when (app.category) {
+    /** null = ana menüde kalsın (N95'te Haritalar ana menüdeydi) */
+    private fun autoFolderFor(app: AppEntry): String? = when (app.category) {
+        ApplicationInfo.CATEGORY_AUDIO -> Folders.MUSIC
+        ApplicationInfo.CATEGORY_VIDEO, ApplicationInfo.CATEGORY_IMAGE -> Folders.MEDIA
         ApplicationInfo.CATEGORY_GAME -> Folders.GAMES
-        ApplicationInfo.CATEGORY_AUDIO, ApplicationInfo.CATEGORY_VIDEO, ApplicationInfo.CATEGORY_IMAGE -> Folders.MEDIA
-        ApplicationInfo.CATEGORY_SOCIAL -> Folders.SOCIAL
-        ApplicationInfo.CATEGORY_NEWS -> Folders.NEWS
-        ApplicationInfo.CATEGORY_MAPS -> Folders.NAVI
-        ApplicationInfo.CATEGORY_PRODUCTIVITY -> Folders.OFFICE
+        ApplicationInfo.CATEGORY_MAPS -> null
         ApplicationInfo.CATEGORY_ACCESSIBILITY -> Folders.TOOLS
         else -> if (app.isSystem) Folders.TOOLS else Folders.APPS
     }
 
+    /** Multimedya bölmeleri için kategoriye göre uygulamalar */
+    fun appsInCategory(vararg cats: Int): List<AppEntry> = apps.value.filter { it.category in cats }
+
     // ---------------- Varsayılan kısayollar ----------------
 
     fun defaultN95Shortcuts(): List<String> =
-        listOf(Role.SETTINGS, Role.MUSIC, Role.GALLERY, Role.SMS, Role.CLOCK, Role.BROWSER)
-            .mapNotNull { roles.value[it]?.key }.distinct()
+        listOf(Role.SETTINGS, Role.MUSIC, Role.GALLERY, Role.SMS, Role.CLOCK, Role.BROWSER, Role.CALENDAR, Role.CAMERA)
+            .mapNotNull { roles.value[it]?.key }.distinct().take(7)
 
     fun defaultN96Shortcuts(): List<String> =
         listOf(Role.CONTACTS, Role.SMS, Role.CALENDAR, Role.BROWSER, Role.SETTINGS, Role.MUSIC, Role.GALLERY, Role.CAMERA)
@@ -286,4 +298,74 @@ object Actions {
 
     fun nextAlarm(context: Context): Long? =
         context.getSystemService(AlarmManager::class.java)?.nextAlarmClock?.triggerTime
+}
+
+// ---------------- Arka planda açık uygulamalar (mavi nokta) ----------------
+
+object RunningApps {
+    private const val WINDOW = 2 * 60 * 60 * 1000L // son 2 saat
+
+    fun hasPermission(context: Context): Boolean {
+        val ops = context.getSystemService(android.app.AppOpsManager::class.java) ?: return false
+        val mode = ops.unsafeCheckOpNoThrow(
+            android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), context.packageName
+        )
+        return mode == android.app.AppOpsManager.MODE_ALLOWED
+    }
+
+    /** Son 2 saatte ön plana gelmiş paketler */
+    fun recentPackages(context: Context): Set<String> {
+        if (!hasPermission(context)) return emptySet()
+        val usm = context.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return emptySet()
+        val end = System.currentTimeMillis()
+        val events = usm.queryEvents(end - WINDOW, end)
+        val result = HashSet<String>()
+        val e = android.app.usage.UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            if (e.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED) result += e.packageName
+        }
+        result.remove(context.packageName)
+        return result
+    }
+
+    fun openPermissionSettings(context: Context) {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+            Toast.makeText(context, "Ayar açılamadı", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+// ---------------- Ağ durumu (sinyal, WLAN) ----------------
+
+object NetState {
+    /** 0..4 arası sinyal seviyesi, okunamazsa -1 */
+    fun signalLevel(context: Context): Int = try {
+        context.getSystemService(TelephonyManager::class.java)?.signalStrength?.level ?: -1
+    } catch (_: Exception) { -1 }
+
+    /** "Bağlı", "Açık" ya da "Kapalı" */
+    fun wlanStatus(context: Context): String {
+        return try {
+            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            if (caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true) return "Bağlı"
+            val wm = context.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+            if (wm?.isWifiEnabled == true) "Açık, bağlı değil" else "Kapalı"
+        } catch (_: Exception) { "Bilinmiyor" }
+    }
+
+    fun openWifiPanel(context: Context) {
+        try {
+            context.startActivity(Intent(Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            try {
+                context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {}
+        }
+    }
 }

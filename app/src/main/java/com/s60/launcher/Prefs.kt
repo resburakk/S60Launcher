@@ -35,6 +35,29 @@ class Prefs(context: Context) {
     /** uygulama anahtarı -> klasör adı ("@top" = ana menü) */
     var folderAssignments by mapPref("folder_assign")
 
+    /** "grid" = 3 sütunlu ızgara, "list" = liste görünümü */
+    var menuView by stringPref("menu_view", VIEW_GRID)
+
+    /** Arka planda çalışan uygulamaların yanında mavi nokta (Kullanım erişimi izni gerekir) */
+    var showRunningDots by boolPref("running_dots", true)
+
+    /** Ana ekranda Arama ve WLAN satırları */
+    var showSearchRow by boolPref("search_row", true)
+    var showWlanRow by boolPref("wlan_row", true)
+
+    /** Multimedya menüsü bölme sırası */
+    var mediaPanes by listPref("media_panes")
+
+    /** Menü öğe sırası: kapsayıcı ("@top" ya da klasör adı) -> öğe kimlikleri */
+    var itemOrder by mapPref("item_order")
+
+    fun orderFor(container: String): List<String> =
+        itemOrder[container]?.split('|')?.filter { it.isNotEmpty() } ?: emptyList()
+
+    fun setOrder(container: String, ids: List<String>) {
+        itemOrder = itemOrder.toMutableMap().apply { put(container, ids.joinToString("|")) }
+    }
+
     fun assignFolder(appKey: String, folder: String?) {
         val m = folderAssignments.toMutableMap()
         if (folder == null) m.remove(appKey) else m[appKey] = folder
@@ -109,5 +132,9 @@ class Prefs(context: Context) {
         const val STYLE_N95 = "n95"
         const val STYLE_N96 = "n96"
         const val TOP = "@top"
+        const val VIEW_GRID = "grid"
+        const val VIEW_LIST = "list"
+        /** Yazılım tuşuna atanabilen özel eylem: Multimedya menüsü */
+        const val KEY_MEDIA = "@media"
     }
 }

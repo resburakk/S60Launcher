@@ -35,6 +35,7 @@ import com.s60.launcher.Actions
 import com.s60.launcher.AppEntry
 import com.s60.launcher.AppRepository
 import com.s60.launcher.Prefs
+import com.s60.launcher.RunningApps
 
 private sealed class SetOverlay {
     data class Choice(val title: String, val options: List<String>, val selected: Int, val onPick: (Int) -> Unit) : SetOverlay()
@@ -69,6 +70,7 @@ fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
     fun appName(key: String?, default: AppEntry?): String = when {
         key == null -> (default?.label ?: "Yok") + " (varsayılan)"
         key.isEmpty() -> "Yok"
+        key == Prefs.KEY_MEDIA -> "Multimedya menüsü"
         else -> repo.find(key)?.label ?: "Yok"
     }
 
@@ -95,6 +97,27 @@ fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
         SettingRow("Sağ yazılım tuşu", appName(prefs.rightSoftkey, repo.defaultRight())) {
             picker = Picker.Single("Sağ yazılım tuşu") { prefs.rightSoftkey = it }
         },
+        SettingRow("Menü görünümü", if (prefs.menuView == Prefs.VIEW_LIST) "Liste" else "Izgara") {
+            overlay = SetOverlay.Choice("Menü görünümü", listOf("Izgara (4 x 3, S60)", "Liste"), if (prefs.menuView == Prefs.VIEW_LIST) 1 else 0) {
+                prefs.menuView = if (it == 1) Prefs.VIEW_LIST else Prefs.VIEW_GRID
+            }
+        },
+        SettingRow(
+            "Mavi nokta (son açılan uygulamalar)",
+            when {
+                !prefs.showRunningDots -> "Kapalı"
+                RunningApps.hasPermission(ctx) -> "Açık"
+                else -> "Açık — Kullanım erişimi izni gerekli (dokun)"
+            }
+        ) {
+            if (prefs.showRunningDots && !RunningApps.hasPermission(ctx)) {
+                overlay = SetOverlay.Choice("Mavi nokta", listOf("Kullanım erişimi izni ver", "Mavi noktayı kapat"), -1) {
+                    if (it == 0) RunningApps.openPermissionSettings(ctx) else prefs.showRunningDots = false
+                }
+            } else prefs.showRunningDots = !prefs.showRunningDots
+        },
+        SettingRow("Ana ekranda Arama satırı", onOff(prefs.showSearchRow)) { prefs.showSearchRow = !prefs.showSearchRow },
+        SettingRow("Ana ekranda WLAN satırı", onOff(prefs.showWlanRow)) { prefs.showWlanRow = !prefs.showWlanRow },
         SettingRow("Menü sütun sayısı", "${prefs.menuColumns}") {
             overlay = SetOverlay.Choice("Menü sütun sayısı", listOf("3 (S60 5. sürüm)", "4", "5"), prefs.menuColumns - 3) {
                 prefs.menuColumns = it + 3
@@ -109,9 +132,9 @@ fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
         SettingRow("Otomatik klasörler", onOff(prefs.autoFolders)) { prefs.autoFolders = !prefs.autoFolders },
         SettingRow("Yukarı kaydırınca menü", onOff(prefs.swipeUpForMenu)) { prefs.swipeUpForMenu = !prefs.swipeUpForMenu },
         SettingRow("Sistem durum çubuğu", if (prefs.showStatusBar) "Göster" else "Gizle") { prefs.showStatusBar = !prefs.showStatusBar },
-        SettingRow("Klasör düzenini sıfırla", "${prefs.folderAssignments.size} özel atama") {
-            overlay = SetOverlay.Choice("Tüm klasör atamaları silinsin mi?", listOf("Evet, sıfırla", "Vazgeç"), -1) {
-                if (it == 0) prefs.folderAssignments = emptyMap()
+        SettingRow("Klasör ve sıra düzenini sıfırla", "${prefs.folderAssignments.size} özel atama") {
+            overlay = SetOverlay.Choice("Klasör atamaları ve simge sırası sıfırlansın mı?", listOf("Evet, sıfırla", "Vazgeç"), -1) {
+                if (it == 0) { prefs.folderAssignments = emptyMap(); prefs.itemOrder = emptyMap() }
             }
         },
         SettingRow("Kısayolları sıfırla", "Varsayılan kısayollara dön") {
@@ -192,6 +215,9 @@ private fun AppPicker(repo: AppRepository, picker: Picker, onClose: () -> Unit) 
                     }
                     item {
                         PickerRow(null, "Varsayılan", false, false) { picker.onPick(null); onClose() }
+                    }
+                    item {
+                        PickerRow(null, "Multimedya menüsü", false, false) { picker.onPick(Prefs.KEY_MEDIA); onClose() }
                     }
                 }
                 items(repo.apps.value, key = { it.key }) { app ->

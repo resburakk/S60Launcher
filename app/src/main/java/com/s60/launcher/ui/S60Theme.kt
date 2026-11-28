@@ -500,3 +500,72 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
             .border(1.dp, Color(0xFF3E3E3E), RoundedCornerShape(8.dp))
     ) { content() }
 }
+
+/** S60 tarzı sinyal çubukları (sol üst, aşağıdan yukarı genişleyen) */
+@Composable
+fun SignalBars(level: Int, modifier: Modifier = Modifier) {
+    val bars = 7
+    val filled = if (level < 0) 0 else ((level + 1) * bars / 5).coerceIn(0, bars)
+    Column(modifier.width(22.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        for (i in bars - 1 downTo 0) {
+            Box(
+                Modifier
+                    .height(3.dp)
+                    .width((8 + i * 2).dp)
+                    .background(if (i < filled) Color(0xFFEDEDED) else Color(0xFF4A4A4A), RoundedCornerShape(1.dp))
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        // anten simgesi
+        Canvas(Modifier.size(10.dp, 8.dp)) {
+            val w = size.width
+            val h = size.height
+            drawLine(Color(0xFFBDBDBD), Offset(w / 2, 0f), Offset(w / 2, h), strokeWidth = 1.5f)
+            drawLine(Color(0xFFBDBDBD), Offset(0f, 0f), Offset(w / 2, h * 0.5f), strokeWidth = 1.5f)
+            drawLine(Color(0xFFBDBDBD), Offset(w, 0f), Offset(w / 2, h * 0.5f), strokeWidth = 1.5f)
+        }
+    }
+}
+
+/** Belirli aralıklarla yenilenen değer (sinyal, WLAN gibi) */
+@Composable
+fun <T> rememberPolled(intervalMs: Long, read: () -> T): State<T> = produceState(read()) {
+    while (true) {
+        delay(intervalMs)
+        value = read()
+    }
+}
+
+/** Küçük büyüteç simgesi */
+@Composable
+fun SearchGlyph(size: Dp, color: Color = Color(0xFFDADADA)) {
+    Canvas(Modifier.size(size)) {
+        val r = this.size.minDimension * 0.32f
+        val c = Offset(this.size.width * 0.42f, this.size.height * 0.42f)
+        drawCircle(color, r, c, style = Stroke(this.size.minDimension * 0.11f))
+        drawLine(
+            color, Offset(c.x + r * 0.7f, c.y + r * 0.7f), Offset(this.size.width * 0.92f, this.size.height * 0.92f),
+            strokeWidth = this.size.minDimension * 0.13f, cap = StrokeCap.Round
+        )
+    }
+}
+
+/** Küçük WLAN simgesi (yaylar) */
+@Composable
+fun WlanGlyph(size: Dp, on: Boolean) {
+    val color = if (on) Color(0xFF8FD3FF) else Color(0xFF8A8A8A)
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val base = Offset(w / 2, h * 0.85f)
+        for (k in 1..3) {
+            val r = h * 0.25f * k
+            drawArc(
+                color, startAngle = 225f, sweepAngle = 90f, useCenter = false,
+                topLeft = Offset(base.x - r, base.y - r), size = Size(r * 2, r * 2),
+                style = Stroke(h * 0.09f, cap = StrokeCap.Round)
+            )
+        }
+        drawCircle(color, h * 0.08f, base)
+    }
+}

@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.sp
 import com.s60.launcher.Actions
 import com.s60.launcher.AppEntry
 import com.s60.launcher.AppRepository
+import com.s60.launcher.NetState
 import com.s60.launcher.Prefs
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -49,6 +51,8 @@ fun HomeScreen(
     operator: String,
     onOpenMenu: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenMedia: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val now by rememberNow()
@@ -57,6 +61,10 @@ fun HomeScreen(
     val shortcuts = repo.shortcuts(prefs)
     val left = repo.leftSoftkey(prefs)
     val right = repo.rightSoftkey(prefs)
+    val leftIsMedia = prefs.leftSoftkey == Prefs.KEY_MEDIA
+    val rightIsMedia = prefs.rightSoftkey == Prefs.KEY_MEDIA
+    val signal by rememberPolled(5000) { NetState.signalLevel(ctx) }
+    val wlan by rememberPolled(4000) { NetState.wlanStatus(ctx) }
     var selected by remember(prefs.homeStyle) { mutableIntStateOf(-1) }
 
     fun tapShortcut(i: Int) {
@@ -72,6 +80,14 @@ fun HomeScreen(
             .fillMaxSize()
             .metalBackground()
             .pointerInput(Unit) { detectTapGestures(onLongPress = { onOpenSettings() }) }
+            .pointerInput(Unit) {
+                var total = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { total = 0f },
+                    onDragEnd = { if (kotlin.math.abs(total) > 160f) onOpenMedia() },
+                    onHorizontalDrag = { _, dx -> total += dx }
+                )
+            }
             .pointerInput(swipe) {
                 if (!swipe) return@pointerInput
                 var total = 0f
@@ -83,23 +99,75 @@ fun HomeScreen(
             }
     ) {
         Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
+            val extras = HomeExtras(
+                signal = signal,
+                wlan = wlan,
+                showSearch = prefs.showSearchRow,
+                showWlan = prefs.showWlanRow,
+                onSearch = onOpenSearch,
+                onWlan = { NetState.openWifiPanel(ctx) },
+            )
             if (prefs.homeStyle == Prefs.STYLE_N96) {
-                N96Home(now, is24, operator, battery, shortcuts, selected, ::tapShortcut)
+                N96Home(now, is24, operator, battery, shortcuts, selected, ::tapShortcut, extras)
             } else {
-                N95Home(now, is24, operator, battery, shortcuts, selected, ::tapShortcut)
+                N95Home(now, is24, operator, battery, shortcuts, selected, ::tapShortcut, extras)
             }
         }
         val centerLabel = if (!prefs.singleTapOpen && selected in shortcuts.indices) "Aç" else "Menü"
         SoftkeyBar(
-            left = left?.label ?: "",
+            left = if (leftIsMedia) "Multimedya" else left?.label ?: "",
             center = centerLabel,
-            right = right?.label ?: "",
-            onLeft = { left?.let { Actions.launch(ctx, it) } },
+            right = if (rightIsMedia) "Multimedya" else right?.label ?: "",
+            onLeft = { if (leftIsMedia) onOpenMedia() else left?.let { Actions.launch(ctx, it) } },
             onCenter = {
                 if (centerLabel == "Aç") Actions.launch(ctx, shortcuts[selected]) else onOpenMenu()
             },
-            onRight = { right?.let { Actions.launch(ctx, it) } },
+            onRight = { if (rightIsMedia) onOpenMedia() else right?.let { Actions.launch(ctx, it) } },
         )
+    }
+}
+
+private class HomeExtras(
+    val signal: Int,
+    val wlan: String,
+    val showSearch: Boolean,
+    val showWlan: Boolean,
+    val onSearch: () -> Unit,
+    val onWlan: () -> Unit,
+)
+
+/** Bekleme ekranındaki "Ara" satırı (N95 8GB'de eklenen arama şeridi) */
+@Composable
+private fun SearchRow(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .background(Color(0x33000000), androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SearchGlyph(18.dp)
+        Spacer(Modifier.width(10.dp))
+        S60Text("Ara", size = 15.sp, color = S60.textDim)
+    }
+}
+
+/** "WLAN: ..." satırı, dokununca Wi-Fi paneli açılır */
+@Composable
+private fun WlanRow(status: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        WlanGlyph(18.dp, on = status == "Bağlı")
+        Spacer(Modifier.width(10.dp))
+        S60Text("WLAN: $status", size = 15.sp, color = S60.textDim)
     }
 }
 
@@ -114,17 +182,20 @@ private fun N95Home(
     shortcuts: List<AppEntry>,
     selected: Int,
     onTap: (Int) -> Unit,
+    extras: HomeExtras,
 ) {
     val ctx = LocalContext.current
     val timeFmt = remember(is24) { SimpleDateFormat(if (is24) "HH:mm" else "h:mm", TR) }
     val dateFmt = remember { SimpleDateFormat("EEE dd.MM.yyyy", TR) }
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            SignalBars(extras.signal)
+            Spacer(Modifier.width(8.dp))
             S60Text(
-                timeFmt.format(Date(now)), size = 58.sp, weight = FontWeight.Light,
+                timeFmt.format(Date(now)), size = 54.sp, weight = FontWeight.Light,
                 color = Color(0xFFE8E8E8)
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 S60Text(operator, size = 22.sp, weight = FontWeight.Medium)
                 Spacer(Modifier.height(4.dp))
@@ -137,24 +208,29 @@ private fun N95Home(
         // kısayol şeridi
         Panel(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().padding(6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                Modifier.fillMaxWidth().padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (shortcuts.isEmpty()) {
                     S60Text("Kısayol yok — Ayarlar'dan ekle", size = 14.sp, color = S60.textDim, modifier = Modifier.padding(12.dp))
                 }
+                // eşit genişlikte hücreler: 7 simge (N95 8GB) dar ekranda da sığar
                 shortcuts.forEachIndexed { i, app ->
-                    Box(
-                        Modifier
-                            .s60Highlight(i == selected)
-                            .clickable { onTap(i) }
-                            .padding(7.dp)
-                    ) { AppIcon(app, 40.dp) }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier
+                                .s60Highlight(i == selected)
+                                .clickable { onTap(i) }
+                                .padding(5.dp)
+                        ) { AppIcon(app, if (shortcuts.size > 7) 32.dp else 38.dp) }
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
+        if (extras.showSearch) SearchRow(extras.onSearch)
+        if (extras.showWlan) WlanRow(extras.wlan, extras.onWlan)
+        Spacer(Modifier.height(2.dp))
 
         // bilgi satırları (S60'daki "WLAN" satırının yerine gerçek bilgiler)
         val alarm = remember(now / 60000) { Actions.nextAlarm(ctx) }
@@ -192,11 +268,14 @@ private fun N96Home(
     shortcuts: List<AppEntry>,
     selected: Int,
     onTap: (Int) -> Unit,
+    extras: HomeExtras,
 ) {
     val dateFmt = remember { SimpleDateFormat("EEE dd.MM.yyyy", TR) }
     val timeFmt = remember(is24) { SimpleDateFormat(if (is24) "HH:mm" else "h:mm", TR) }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            SignalBars(extras.signal)
+            Spacer(Modifier.width(8.dp))
             AnalogClock(now, 48.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -210,7 +289,10 @@ private fun N96Home(
             Modifier.fillMaxWidth().height(1.dp)
                 .background(Brush.horizontalGradient(listOf(Color(0x00FFFFFF), Color(0x55FFFFFF), Color(0x00FFFFFF))))
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
+        if (extras.showSearch) SearchRow(extras.onSearch)
+        if (extras.showWlan) WlanRow(extras.wlan, extras.onWlan)
+        Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
             StarBadge()
             Spacer(Modifier.width(10.dp))

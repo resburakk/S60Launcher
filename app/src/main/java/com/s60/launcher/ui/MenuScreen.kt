@@ -43,7 +43,16 @@ import com.s60.launcher.AppEntry
 import com.s60.launcher.AppRepository
 import com.s60.launcher.MenuItem
 import com.s60.launcher.Prefs
+import com.s60.launcher.RunningApps
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
 
 fun iconDp(prefs: Prefs) = when (prefs.iconSize) {
     0 -> 44.dp
@@ -57,6 +66,7 @@ private sealed class Overlay {
     data class MoveTo(val app: AppEntry) : Overlay()
     data class NewFolder(val app: AppEntry) : Overlay()
     data class AddShortcut(val app: AppEntry) : Overlay()
+    data class FolderMenu(val folder: MenuItem.Folder) : Overlay()
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -66,19 +76,28 @@ fun MenuScreen(
     prefs: Prefs,
     onExit: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenMedia: () -> Unit,
+    startSearch: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val now by rememberNow()
     val is24 = android.text.format.DateFormat.is24HourFormat(ctx)
 
     var folder by remember { mutableStateOf<String?>(null) }
-    var searching by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(startSearch) }
+    /** S60 "Taşı": taşınan öğe seçilir, sonra hedef konuma dokunulur */
+    var moving by remember { mutableStateOf<MenuItem?>(null) }
+    val running by rememberPolled(10_000) {
+        if (prefs.showRunningDots) RunningApps.recentPackages(ctx) else emptySet()
+    }
     var query by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var overlay by remember { mutableStateOf<Overlay?>(null) }
 
     val allApps = repo.apps.value
-    val menu = remember(allApps, repo.roles.value, prefs.folderAssignments, prefs.autoFolders) { repo.buildMenu(prefs) }
+    val menu = remember(allApps, repo.roles.value, prefs.folderAssignments, prefs.autoFolders, prefs.itemOrder) {
+        repo.buildMenu(prefs)
+    }
 
     val items: List<MenuItem> = when {
         searching -> {
@@ -94,6 +113,7 @@ fun MenuScreen(
     fun goBack() {
         when {
             overlay != null -> overlay = null
+            moving != null -> moving = null
             searching -> { searching = false; query = "" }
             folder != null -> { selectedId = "folder:$folder"; folder = null }
             else -> onExit()
@@ -108,7 +128,22 @@ fun MenuScreen(
         }
     }
 
+    fun dropAt(target: MenuItem) {
+        val m = moving ?: return
+        moving = null
+        if (m.id == target.id) return
+        val ids = items.map { it.id }.toMutableList()
+        val from = ids.indexOf(m.id)
+        val to = ids.indexOf(target.id)
+        if (from < 0 || to < 0) return
+        ids.removeAt(from)
+        ids.add(to, m.id)
+        prefs.setOrder(folder ?: Prefs.TOP, ids)
+        selectedId = m.id
+    }
+
     fun tap(item: MenuItem) {
+        if (moving != null) { dropAt(item); return }
         if (prefs.singleTapOpen || selectedId == item.id) {
             selectedId = item.id
             open(item)
@@ -128,46 +163,85 @@ fun MenuScreen(
                 }
             }
             val icon = iconDp(prefs)
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(prefs.menuColumns),
-                state = gridState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-            ) {
-                itemsIndexed(items, key = { _, m -> m.id }) { _, item ->
-                    Column(
-                        Modifier
-                            .padding(4.dp)
-                            .s60Highlight(item.id == selectedId)
-                            .combinedClickable(
-                                onClick = { tap(item) },
-                                onLongClick = {
-                                    selectedId = item.id
-                                    if (item is MenuItem.App) overlay = Overlay.AppMenu(item.app)
-                                }
-                            )
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        when (item) {
-                            is MenuItem.App -> AppIcon(item.app, icon)
-                            is MenuItem.Folder -> FolderIcon(icon)
+            val m = moving
+            if (m != null) {
+                S60Text(
+                    "Taşı: ${m.label} — yeni yerine dokun",
+                    size = 14.sp, color = Color(0xFF9AD0FF),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
+            val onLong: (MenuItem) -> Unit = { item ->
+                selectedId = item.id
+                when (item) {
+                    is MenuItem.App -> overlay = Overlay.AppMenu(item.app)
+                    is MenuItem.Folder -> overlay = Overlay.FolderMenu(item)
+                }
+                Unit
+            }
+            if (prefs.menuView == Prefs.VIEW_LIST && !searching) {
+                val listState = rememberLazyListState()
+                LaunchedEffect(folder) { listState.scrollToItem(0) }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    listItemsIndexed(items, key = { _, it2 -> it2.id }) { _, item ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .s60Highlight(item.id == selectedId || item.id == m?.id)
+                                .combinedClickable(onClick = { tap(item) }, onLongClick = { onLong(item) })
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MenuItemIcon(item, 36.dp, running)
+                            Spacer(Modifier.width(14.dp))
+                            S60Text(item.label, size = 17.sp, modifier = Modifier.weight(1f))
                         }
-                        Spacer(Modifier.height(6.dp))
-                        S60Text(item.label, size = 13.sp, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(prefs.menuColumns),
+                    state = gridState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                ) {
+                    itemsIndexed(items, key = { _, it2 -> it2.id }) { _, item ->
+                        Column(
+                            Modifier
+                                .padding(4.dp)
+                                .s60Highlight(item.id == selectedId || item.id == m?.id)
+                                .combinedClickable(onClick = { tap(item) }, onLongClick = { onLong(item) })
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            MenuItemIcon(item, icon, running)
+                            Spacer(Modifier.height(6.dp))
+                            S60Text(item.label, size = 13.sp, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                        }
                     }
                 }
             }
             Box(Modifier.imePadding()) {
                 val selectedItem = items.firstOrNull { it.id == selectedId }
-                SoftkeyBar(
-                    left = "Seçenekler",
-                    center = if (selectedItem != null) "Aç" else "",
-                    right = if (folder != null || searching) "Geri" else "Çık",
-                    onLeft = { overlay = Overlay.Options },
-                    onCenter = { selectedItem?.let { open(it) } },
-                    onRight = { goBack() },
-                )
+                if (moving != null) {
+                    SoftkeyBar(
+                        left = "", center = "", right = "İptal",
+                        onLeft = {}, onCenter = {}, onRight = { moving = null },
+                    )
+                } else {
+                    SoftkeyBar(
+                        left = "Seçenekler",
+                        center = if (selectedItem != null) "Aç" else "",
+                        right = if (folder != null || searching) "Geri" else "Çık",
+                        onLeft = { overlay = Overlay.Options },
+                        onCenter = { selectedItem?.let { open(it) } },
+                        onRight = { goBack() },
+                    )
+                }
             }
         }
 
@@ -175,8 +249,15 @@ fun MenuScreen(
             null -> Unit
             Overlay.Options -> S60ListPopup(
                 title = "Seçenekler",
-                options = listOf(
+                options = listOfNotNull(
                     S60Option("Ara") { searching = true; query = ""; selectedId = null },
+                    S60Option("Multimedya menüsü") { onOpenMedia() },
+                    items.firstOrNull { it.id == selectedId }?.takeIf { !searching }?.let { sel ->
+                        S60Option("Taşı: ${sel.label}") { moving = sel }
+                    },
+                    S60Option(if (prefs.menuView == Prefs.VIEW_LIST) "Izgara görünümü" else "Liste görünümü") {
+                        prefs.menuView = if (prefs.menuView == Prefs.VIEW_LIST) Prefs.VIEW_GRID else Prefs.VIEW_LIST
+                    },
                     S60Option(
                         if (prefs.homeStyle == Prefs.STYLE_N95) "Ana ekran: N96 düzenine geç" else "Ana ekran: N95 düzenine geç"
                     ) {
@@ -196,6 +277,9 @@ fun MenuScreen(
                     title = app.label,
                     options = buildList {
                         add(S60Option("Aç") { Actions.launch(ctx, app) })
+                        if (!searching) add(S60Option("Taşı") {
+                            moving = items.firstOrNull { it.id == app.key }
+                        })
                         add(S60Option("Kısayollara ekle") { overlay = Overlay.AddShortcut(app) })
                         add(S60Option("Klasöre taşı") { overlay = Overlay.MoveTo(app) })
                         if (inFolder != Prefs.TOP) add(S60Option("Ana menüye taşı") { prefs.assignFolder(app.key, Prefs.TOP) })
@@ -220,6 +304,14 @@ fun MenuScreen(
                 title = "Klasör adı",
                 initial = "",
                 onOk = { name -> if (name.isNotEmpty() && name != Prefs.TOP) prefs.assignFolder(o.app.key, name) },
+                onDismiss = { if (overlay == o) overlay = null }
+            )
+            is Overlay.FolderMenu -> S60ListPopup(
+                title = o.folder.name,
+                options = listOf(
+                    S60Option("Aç") { folder = o.folder.name; selectedId = null },
+                    S60Option("Taşı") { moving = o.folder },
+                ),
                 onDismiss = { if (overlay == o) overlay = null }
             )
             is Overlay.AddShortcut -> {
@@ -269,5 +361,29 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
     LaunchedEffect(Unit) {
         delay(100)
         try { focus.requestFocus() } catch (_: Exception) {}
+    }
+}
+
+/** Menü simgesi: uygulama ya da klasör; son kullanılan uygulamalarda mavi nokta (S60'daki gibi) */
+@Composable
+private fun MenuItemIcon(item: MenuItem, size: androidx.compose.ui.unit.Dp, running: Set<String>) {
+    Box {
+        when (item) {
+            is MenuItem.App -> AppIcon(item.app, size)
+            is MenuItem.Folder -> FolderIcon(size)
+        }
+        val isRunning = when (item) {
+            is MenuItem.App -> item.app.pkg in running
+            is MenuItem.Folder -> false
+        }
+        if (isRunning) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .size(11.dp)
+                    .background(Color(0xFF2E86FF), CircleShape)
+                    .border(1.5.dp, Color.White, CircleShape)
+            )
+        }
     }
 }
