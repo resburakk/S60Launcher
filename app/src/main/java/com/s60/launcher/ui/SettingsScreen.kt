@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -137,6 +138,10 @@ fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
             if (prefs.showStatusBar) "Açık (Android çubuğu)" else "Kapalı — bilgiler S60 şeridinde ve ana ekranda"
         ) { prefs.showStatusBar = !prefs.showStatusBar },
         SettingRow(
+            "Üst durum şeridi (çubuk kapalıyken)",
+            if (prefs.showStrip) "Açık — Menü, Multimedya ve Ayarlar'da" else "Kapalı"
+        ) { prefs.showStrip = !prefs.showStrip },
+        SettingRow(
             "Bildirimleri ana ekranda göster",
             if (NotifStore.hasPermission(ctx)) "İzin verildi" else "İzin gerekli (dokun)"
         ) { NotifStore.openPermissionSettings(ctx) },
@@ -156,7 +161,7 @@ fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
 
     Box(Modifier.fillMaxSize().metalBackground()) {
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.statusBarsPadding()) { S60Header("Ayarlar", now, is24) }
+            Column(Modifier.statusBarsPadding().displayCutoutPadding()) { S60Header("Ayarlar", now, is24) }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
                 items(rows.size) { i ->
                     val r = rows[i]
@@ -207,7 +212,7 @@ private fun AppPicker(repo: AppRepository, picker: Picker, onClose: () -> Unit) 
 
     Box(Modifier.fillMaxSize().metalBackground()) {
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.statusBarsPadding()) {
+            Column(Modifier.statusBarsPadding().displayCutoutPadding()) {
                 S60Header(
                     when (picker) {
                         is Picker.Multi -> "${picker.title} (${chosen.size}/${picker.max})"

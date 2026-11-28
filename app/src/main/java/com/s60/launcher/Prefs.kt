@@ -30,6 +30,8 @@ class Prefs(context: Context) {
     var singleTapOpen by boolPref("single_tap_open", true)
     var autoFolders by boolPref("auto_folders", true)
     var showStatusBar by boolPref("show_status_bar", true)
+    /** Bildirim çubuğu kapalıyken Menü/Multimedya/Ayarlar üstünde S60 durum şeridi */
+    var showStrip by boolPref("show_strip", false)
     var swipeUpForMenu by boolPref("swipe_up_menu", true)
 
     /** uygulama anahtarı -> klasör adı ("@top" = ana menü) */

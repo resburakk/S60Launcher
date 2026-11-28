@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -195,7 +196,7 @@ fun MediaScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
 
     Box(Modifier.fillMaxSize().metalBackground()) {
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.statusBarsPadding()) { S60Header("Multimedya", now, is24) }
+            Column(Modifier.statusBarsPadding().displayCutoutPadding()) { S60Header("Multimedya", now, is24) }
 
             // carousel başlığı: önceki • ŞİMDİKİ • sonraki
             Row(
