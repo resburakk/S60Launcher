@@ -131,11 +131,33 @@ class AppRepository(private val context: Context) {
         val result = mutableMapOf<Role, AppEntry>()
         for ((role, intent) in intents) {
             val p = try { pkgFor(intent) } catch (_: Exception) { null } ?: continue
-            byPkg[p]?.firstOrNull()?.let { result[role] = it }
+            val candidates = byPkg[p].orEmpty()
+            pickEntry(role, candidates)?.let { result[role] = it }
         }
         // Kişiler bazen telefon uygulamasının içindedir: telefonla aynıysa rehberi ayrıca gösterme
         if (result[Role.CONTACTS]?.key == result[Role.DIALER]?.key) result.remove(Role.CONTACTS)
         return result
+    }
+
+    /**
+     * Aynı pakette birden fazla simge olabilir (örn. Honor'da Telefon ve Kişiler tek pakette).
+     * Rol için doğru simgeyi adına bakarak seç.
+     */
+    private fun pickEntry(role: Role, candidates: List<AppEntry>): AppEntry? {
+        if (candidates.size <= 1) return candidates.firstOrNull()
+        val words = when (role) {
+            Role.DIALER -> listOf("telefon", "phone", "arama", "dialer", "çağrı")
+            Role.CONTACTS -> listOf("kişi", "rehber", "contact")
+            Role.SMS -> listOf("mesaj", "message", "sms")
+            Role.CAMERA -> listOf("kamera", "camera")
+            Role.GALLERY -> listOf("galeri", "gallery", "fotoğraf", "photo")
+            Role.CALENDAR -> listOf("takvim", "calendar")
+            Role.CLOCK -> listOf("saat", "clock", "alarm")
+            Role.MUSIC -> listOf("müzik", "music")
+            Role.SETTINGS -> listOf("ayar", "setting")
+            Role.BROWSER -> listOf("tarayıcı", "browser", "chrome", "internet")
+        }
+        return candidates.firstOrNull { e -> words.any { e.label.lowercase().contains(it) } } ?: candidates.first()
     }
 
     fun find(key: String?): AppEntry? = if (key.isNullOrEmpty()) null else apps.value.firstOrNull { it.key == key }
