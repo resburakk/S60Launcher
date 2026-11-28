@@ -36,6 +36,8 @@ import com.s60.launcher.Actions
 import com.s60.launcher.AppEntry
 import com.s60.launcher.AppRepository
 import com.s60.launcher.NetState
+import com.s60.launcher.NotifInfo
+import com.s60.launcher.NotifStore
 import com.s60.launcher.Prefs
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import java.text.SimpleDateFormat
@@ -65,6 +67,9 @@ fun HomeScreen(
     val rightIsMedia = prefs.rightSoftkey == Prefs.KEY_MEDIA
     val signal by rememberPolled(5000) { NetState.signalLevel(ctx) }
     val wlan by rememberPolled(4000) { NetState.wlanStatus(ctx) }
+    val barHidden = !prefs.showStatusBar
+    val notifPerm by rememberPolled(3000) { NotifStore.hasPermission(ctx) }
+    val notifs = NotifStore.items.value
     var selected by remember(prefs.homeStyle) { mutableIntStateOf(-1) }
 
     fun tapShortcut(i: Int) {
@@ -106,6 +111,10 @@ fun HomeScreen(
                 showWlan = prefs.showWlanRow,
                 onSearch = onOpenSearch,
                 onWlan = { NetState.openWifiPanel(ctx) },
+                showNotifs = barHidden,
+                notifPerm = notifPerm,
+                notifs = notifs,
+                repo = repo,
             )
             if (prefs.homeStyle == Prefs.STYLE_N96) {
                 N96Home(now, is24, operator, battery, shortcuts, selected, ::tapShortcut, extras)
@@ -134,7 +143,67 @@ private class HomeExtras(
     val showWlan: Boolean,
     val onSearch: () -> Unit,
     val onWlan: () -> Unit,
+    val showNotifs: Boolean,
+    val notifPerm: Boolean,
+    val notifs: List<NotifInfo>,
+    val repo: AppRepository,
 )
+
+/** Bildirim çubuğu gizliyken: son bildirimler ana ekranda (S60 bekleme ekranındaki "1 yeni mesaj" gibi) */
+@Composable
+private fun NotifLines(extras: HomeExtras) {
+    if (!extras.showNotifs) return
+    val ctx = LocalContext.current
+    if (!extras.notifPerm) {
+        Row(
+            Modifier.fillMaxWidth().clickable { NotifStore.openPermissionSettings(ctx) }.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            S60Text("✉", size = 15.sp, color = Color(0xFF9AD0FF))
+            Spacer(Modifier.width(10.dp))
+            S60Text("Bildirimleri burada görmek için izin ver", size = 14.sp, color = Color(0xFF9AD0FF))
+        }
+        return
+    }
+    val list = extras.notifs
+    if (list.isEmpty()) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            S60Text("✉", size = 15.sp, color = S60.textDim)
+            Spacer(Modifier.width(10.dp))
+            S60Text("Yeni bildirim yok", size = 14.sp, color = S60.textDim)
+        }
+        return
+    }
+    list.take(4).forEach { n ->
+        val app = extras.repo.apps.value.firstOrNull { it.pkg == n.pkg }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { NotifStore.open(ctx, n) }
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (app != null) AppIcon(app, 20.dp) else Spacer(Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                S60Text(
+                    n.appLabel + if (n.title.isNotBlank()) ": " + n.title else "",
+                    size = 14.sp, weight = FontWeight.Medium
+                )
+                if (n.text.isNotBlank()) S60Text(n.text, size = 12.sp, color = S60.textDim)
+            }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().clickable { NotifStore.expandPanel(ctx) }.padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        S60Text(
+            if (list.size > 4) "Tüm bildirimler (${list.size}) ›" else "Bildirim panelini aç ›",
+            size = 13.sp, color = Color(0xFF9AD0FF)
+        )
+    }
+}
 
 /** Bekleme ekranındaki "Ara" satırı (N95 8GB'de eklenen arama şeridi) */
 @Composable
@@ -187,7 +256,7 @@ private fun N95Home(
     val ctx = LocalContext.current
     val timeFmt = remember(is24) { SimpleDateFormat(if (is24) "HH:mm" else "h:mm", TR) }
     val dateFmt = remember { SimpleDateFormat("EEE dd.MM.yyyy", TR) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SignalBars(extras.signal)
             Spacer(Modifier.width(8.dp))
@@ -230,6 +299,7 @@ private fun N95Home(
         Spacer(Modifier.height(8.dp))
         if (extras.showSearch) SearchRow(extras.onSearch)
         if (extras.showWlan) WlanRow(extras.wlan, extras.onWlan)
+        NotifLines(extras)
         Spacer(Modifier.height(2.dp))
 
         // bilgi satırları (S60'daki "WLAN" satırının yerine gerçek bilgiler)
@@ -292,6 +362,7 @@ private fun N96Home(
         Spacer(Modifier.height(6.dp))
         if (extras.showSearch) SearchRow(extras.onSearch)
         if (extras.showWlan) WlanRow(extras.wlan, extras.onWlan)
+        NotifLines(extras)
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
             StarBadge()
@@ -299,7 +370,7 @@ private fun N96Home(
             S60Text("Kısayollar", size = 17.sp, weight = FontWeight.Bold)
         }
         Spacer(Modifier.height(6.dp))
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             if (shortcuts.isEmpty()) {
                 S60Text("Kısayol yok — Ayarlar'dan ekle", size = 14.sp, color = S60.textDim, modifier = Modifier.padding(12.dp))
             }

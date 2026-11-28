@@ -36,6 +36,7 @@ import com.s60.launcher.AppEntry
 import com.s60.launcher.AppRepository
 import com.s60.launcher.Prefs
 import com.s60.launcher.RunningApps
+import com.s60.launcher.NotifStore
 
 private sealed class SetOverlay {
     data class Choice(val title: String, val options: List<String>, val selected: Int, val onPick: (Int) -> Unit) : SetOverlay()
@@ -131,7 +132,14 @@ fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
         },
         SettingRow("Otomatik klasörler", onOff(prefs.autoFolders)) { prefs.autoFolders = !prefs.autoFolders },
         SettingRow("Yukarı kaydırınca menü", onOff(prefs.swipeUpForMenu)) { prefs.swipeUpForMenu = !prefs.swipeUpForMenu },
-        SettingRow("Sistem durum çubuğu", if (prefs.showStatusBar) "Göster" else "Gizle") { prefs.showStatusBar = !prefs.showStatusBar },
+        SettingRow(
+            "Bildirim çubuğu",
+            if (prefs.showStatusBar) "Açık (Android çubuğu)" else "Kapalı — bilgiler S60 şeridinde ve ana ekranda"
+        ) { prefs.showStatusBar = !prefs.showStatusBar },
+        SettingRow(
+            "Bildirimleri ana ekranda göster",
+            if (NotifStore.hasPermission(ctx)) "İzin verildi" else "İzin gerekli (dokun)"
+        ) { NotifStore.openPermissionSettings(ctx) },
         SettingRow("Klasör ve sıra düzenini sıfırla", "${prefs.folderAssignments.size} özel atama") {
             overlay = SetOverlay.Choice("Klasör atamaları ve simge sırası sıfırlansın mı?", listOf("Evet, sıfırla", "Vazgeç"), -1) {
                 if (it == 0) { prefs.folderAssignments = emptyMap(); prefs.itemOrder = emptyMap() }

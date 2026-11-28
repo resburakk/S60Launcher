@@ -24,6 +24,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.s60.launcher.ui.HomeScreen
 import com.s60.launcher.ui.MediaScreen
+import com.s60.launcher.ui.StatusStrip
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
 import com.s60.launcher.ui.MenuScreen
 import com.s60.launcher.ui.SettingsScreen
 import kotlinx.coroutines.launch
@@ -72,6 +78,10 @@ class MainActivity : ComponentActivity() {
                 if (showBar) c.show(WindowInsetsCompat.Type.statusBars()) else c.hide(WindowInsetsCompat.Type.statusBars())
             }
 
+            Column(Modifier.fillMaxSize()) {
+            // Bildirim çubuğu gizliyse, bilgileri S60 tarzı kendi şeridimizde göster
+            if (!showBar) StatusStrip(repo)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             AnimatedContent(
                 targetState = screen.value,
                 transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
@@ -113,12 +123,22 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+            }
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
         operator.value = Actions.operatorName(this, prefs)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Başka uygulamadan dönünce bildirim çubuğu tekrar görünmesin
+        if (hasFocus && !prefs.showStatusBar) {
+            WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.statusBars())
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

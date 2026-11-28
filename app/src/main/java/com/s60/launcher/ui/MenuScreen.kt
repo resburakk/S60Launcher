@@ -252,6 +252,9 @@ fun MenuScreen(
                 options = listOfNotNull(
                     S60Option("Ara") { searching = true; query = ""; selectedId = null },
                     S60Option("Multimedya menüsü") { onOpenMedia() },
+                    S60Option(if (prefs.showStatusBar) "Bildirim çubuğunu kapat" else "Bildirim çubuğunu aç") {
+                        prefs.showStatusBar = !prefs.showStatusBar
+                    },
                     items.firstOrNull { it.id == selectedId }?.takeIf { !searching }?.let { sel ->
                         S60Option("Taşı: ${sel.label}") { moving = sel }
                     },
