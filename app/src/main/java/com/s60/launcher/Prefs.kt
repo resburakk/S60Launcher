@@ -30,6 +30,16 @@ class Prefs(context: Context) {
     var singleTapOpen by boolPref("single_tap_open", true)
     var autoFolders by boolPref("auto_folders", true)
     var showStatusBar by boolPref("show_status_bar", true)
+
+    /** Ana ekrandaki kısayol simgelerinin arkasındaki bar */
+    var shortcutBarVisible by boolPref("shortcut_bar_visible", true)
+    /** Barın köşe yuvarlaklığı (dp) */
+    var shortcutBarRadius by intPref("shortcut_bar_radius", 20)
+
+    /** Duvar kağıdı: 1 = varsayılan resim, 2 = fırçalanmış metal, 3 = galeriden seçilen */
+    var wallpaper by intPref("wallpaper", 1)
+    /** Duvar kağıdı karartma yüzdesi (yazılar okunaklı kalsın) */
+    var wallpaperDim by intPref("wallpaper_dim", 25)
     /** Bildirim çubuğu kapalıyken Menü/Multimedya/Ayarlar üstünde S60 durum şeridi */
     var showStrip by boolPref("show_strip", false)
     var swipeUpForMenu by boolPref("swipe_up_menu", true)

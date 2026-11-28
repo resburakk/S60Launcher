@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val showBar = prefs.showStatusBar
+            LaunchedEffect(prefs.wallpaper, prefs.wallpaperDim) { WallpaperStore.load(this@MainActivity, prefs) }
             LaunchedEffect(showBar) {
                 val c = WindowCompat.getInsetsController(window, window.decorView)
                 c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

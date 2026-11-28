@@ -127,6 +127,8 @@ fun HomeScreen(
                 notifPerm = notifPerm,
                 notifs = notifs,
                 repo = repo,
+                barVisible = prefs.shortcutBarVisible,
+                barRadius = prefs.shortcutBarRadius,
             )
             if (prefs.homeStyle == Prefs.STYLE_N96) {
                 N96Home(now, is24, operator, battery, shortcuts, selected, ::tapShortcut, extras)
@@ -159,6 +161,8 @@ private class HomeExtras(
     val notifPerm: Boolean,
     val notifs: List<NotifInfo>,
     val repo: AppRepository,
+    val barVisible: Boolean,
+    val barRadius: Int,
 )
 
 /** Bildirim çubuğu gizliyken: son bildirimler ana ekranda (S60 bekleme ekranındaki "1 yeni mesaj" gibi) */
@@ -224,7 +228,6 @@ private fun SearchRow(onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp)
-            .background(Color(0x33000000), androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -287,7 +290,7 @@ private fun N95Home(
         Spacer(Modifier.height(18.dp))
 
         // kısayol şeridi
-        Panel(Modifier.fillMaxWidth()) {
+        Panel(Modifier.fillMaxWidth(), visible = extras.barVisible, radius = extras.barRadius.dp) {
             Row(
                 Modifier.fillMaxWidth().padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically

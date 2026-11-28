@@ -37,6 +37,12 @@ import com.s60.launcher.AppEntry
 import com.s60.launcher.AppRepository
 import com.s60.launcher.Prefs
 import com.s60.launcher.RunningApps
+import com.s60.launcher.WallpaperStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.s60.launcher.NotifStore
 
 private sealed class SetOverlay {
@@ -59,6 +65,19 @@ fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
     var overlay by remember { mutableStateOf<SetOverlay?>(null) }
     var picker by remember { mutableStateOf<Picker?>(null) }
     var selected by remember { mutableStateOf(-1) }
+
+    val scope = rememberCoroutineScope()
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            if (WallpaperStore.importFrom(ctx, uri)) {
+                prefs.wallpaper = 3
+                WallpaperStore.load(ctx, prefs)
+            } else {
+                android.widget.Toast.makeText(ctx, "Resim alınamadı", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    fun pickWallpaper() = pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
     val p = picker
     if (p != null) {
@@ -98,6 +117,42 @@ fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
         },
         SettingRow("Sağ yazılım tuşu", appName(prefs.rightSoftkey, repo.defaultRight())) {
             picker = Picker.Single("Sağ yazılım tuşu") { prefs.rightSoftkey = it }
+        },
+        SettingRow(
+            "Duvar kağıdı",
+            when (prefs.wallpaper) {
+                1 -> if (WallpaperStore.defaultResId(ctx) != 0) "1 — Varsayılan" else "1 — Varsayılan (henüz eklenmedi, metal gösteriliyor)"
+                3 -> "3 — Galeriden seçilen"
+                else -> "2 — Fırçalanmış metal"
+            }
+        ) {
+            overlay = SetOverlay.Choice(
+                "Duvar kağıdı",
+                listOf("1 — Varsayılan", "2 — Fırçalanmış metal", "3 — Galeriden seç…"),
+                prefs.wallpaper - 1
+            ) {
+                when (it) {
+                    0 -> prefs.wallpaper = 1
+                    1 -> prefs.wallpaper = 2
+                    else -> pickWallpaper()
+                }
+                Unit
+            }
+        },
+        SettingRow("Duvar kağıdı karartma", "%${prefs.wallpaperDim}") {
+            val opts = listOf(0, 15, 25, 40, 55)
+            overlay = SetOverlay.Choice("Duvar kağıdı karartma", opts.map { "%$it" }, opts.indexOf(prefs.wallpaperDim)) {
+                prefs.wallpaperDim = opts[it]
+            }
+        },
+        SettingRow("Kısayol barı (N95)", if (prefs.shortcutBarVisible) "Görünür" else "Görünmez") {
+            prefs.shortcutBarVisible = !prefs.shortcutBarVisible
+        },
+        SettingRow("Kısayol barı köşeleri", radiusName(prefs.shortcutBarRadius)) {
+            val opts = listOf(4, 12, 20, 28, 40)
+            overlay = SetOverlay.Choice("Kısayol barı köşeleri", opts.map { radiusName(it) }, opts.indexOf(prefs.shortcutBarRadius)) {
+                prefs.shortcutBarRadius = opts[it]
+            }
         },
         SettingRow("Menü görünümü", if (prefs.menuView == Prefs.VIEW_LIST) "Liste" else "Izgara") {
             overlay = SetOverlay.Choice("Menü görünümü", listOf("Izgara (4 x 3, S60)", "Liste"), if (prefs.menuView == Prefs.VIEW_LIST) 1 else 0) {
@@ -289,3 +344,11 @@ private fun PickerRow(app: AppEntry?, label: String, checkable: Boolean, checked
 
 private fun appVersion(ctx: android.content.Context): String =
     try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
+
+private fun radiusName(r: Int) = when {
+    r <= 4 -> "Keskin"
+    r <= 12 -> "Hafif yuvarlak"
+    r <= 20 -> "Yuvarlak"
+    r <= 28 -> "Çok yuvarlak"
+    else -> "Hap şeklinde"
+}

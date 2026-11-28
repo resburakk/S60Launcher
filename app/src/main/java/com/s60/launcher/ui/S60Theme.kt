@@ -87,11 +87,32 @@ object S60 {
 
 // ---------------- Fırçalanmış metal arka plan ----------------
 
+/** Ekran arka planı: seçilen duvar kağıdı (ortadan kırpılmış + karartma) ya da fırçalanmış metal */
 fun Modifier.metalBackground(): Modifier = drawWithCache {
     val w = max(1, size.width.toInt())
     val h = max(1, size.height.toInt())
-    val img = makeMetal(w, h)
-    onDrawBehind { drawImage(img) }
+    val wall = com.s60.launcher.WallpaperStore.image.value
+    val dim = com.s60.launcher.WallpaperStore.dim.floatValue
+    if (wall == null) {
+        val img = makeMetal(w, h)
+        onDrawBehind { drawImage(img) }
+    } else {
+        val scale = max(w.toFloat() / wall.width, h.toFloat() / wall.height)
+        val sw = (w / scale).toInt().coerceIn(1, wall.width)
+        val sh = (h / scale).toInt().coerceIn(1, wall.height)
+        val sx = (wall.width - sw) / 2
+        val sy = (wall.height - sh) / 2
+        onDrawBehind {
+            drawImage(
+                wall,
+                srcOffset = androidx.compose.ui.unit.IntOffset(sx, sy),
+                srcSize = androidx.compose.ui.unit.IntSize(sw, sh),
+                dstSize = androidx.compose.ui.unit.IntSize(w, h),
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+            )
+            if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
+        }
+    }
 }
 
 private fun makeMetal(w: Int, h: Int): ImageBitmap {
@@ -141,7 +162,7 @@ private fun makeMetal(w: Int, h: Int): ImageBitmap {
 
 // ---------------- Seçim vurgusu (S60 parlak çerçeve) ----------------
 
-private val HighlightShape = RoundedCornerShape(6.dp)
+private val HighlightShape = RoundedCornerShape(12.dp)
 
 fun Modifier.s60Highlight(selected: Boolean): Modifier =
     if (!selected) this
@@ -493,11 +514,25 @@ fun S60Header(title: String, now: Long, is24: Boolean, modifier: Modifier = Modi
 }
 
 @Composable
-fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun Panel(
+    modifier: Modifier = Modifier,
+    visible: Boolean = true,
+    radius: Dp = 20.dp,
+    content: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(radius)
     Box(
-        modifier
-            .background(S60.panel, RoundedCornerShape(8.dp))
-            .border(1.dp, Color(0xFF3E3E3E), RoundedCornerShape(8.dp))
+        if (!visible) modifier
+        else modifier
+            .background(
+                Brush.verticalGradient(listOf(Color(0xB0262626), Color(0xC0101010))),
+                shape
+            )
+            .border(
+                1.dp,
+                Brush.verticalGradient(listOf(Color(0x50FFFFFF), Color(0x14FFFFFF))),
+                shape
+            )
     ) { content() }
 }
 
