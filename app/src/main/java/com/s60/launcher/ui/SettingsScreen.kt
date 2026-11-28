@@ -1,0 +1,252 @@
+package com.s60.launcher.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.s60.launcher.Actions
+import com.s60.launcher.AppEntry
+import com.s60.launcher.AppRepository
+import com.s60.launcher.Prefs
+
+private sealed class SetOverlay {
+    data class Choice(val title: String, val options: List<String>, val selected: Int, val onPick: (Int) -> Unit) : SetOverlay()
+    data class TextInput(val title: String, val initial: String, val onOk: (String) -> Unit) : SetOverlay()
+}
+
+private sealed class Picker {
+    data class Multi(val title: String, val max: Int, val initial: List<String>, val onDone: (List<String>) -> Unit) : Picker()
+    data class Single(val title: String, val onPick: (String?) -> Unit) : Picker()
+}
+
+private data class SettingRow(val title: String, val value: String, val onClick: () -> Unit)
+
+@Composable
+fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
+    val ctx = LocalContext.current
+    val now by rememberNow()
+    val is24 = android.text.format.DateFormat.is24HourFormat(ctx)
+    var overlay by remember { mutableStateOf<SetOverlay?>(null) }
+    var picker by remember { mutableStateOf<Picker?>(null) }
+    var selected by remember { mutableStateOf(-1) }
+
+    val p = picker
+    if (p != null) {
+        AppPicker(repo, p, onClose = { picker = null })
+        return
+    }
+
+    BackHandler { if (overlay != null) overlay = null else onExit() }
+
+    fun onOff(b: Boolean) = if (b) "Açık" else "Kapalı"
+    fun appName(key: String?, default: AppEntry?): String = when {
+        key == null -> (default?.label ?: "Yok") + " (varsayılan)"
+        key.isEmpty() -> "Yok"
+        else -> repo.find(key)?.label ?: "Yok"
+    }
+
+    val rows = listOf(
+        SettingRow("Ana ekran düzeni", if (prefs.homeStyle == Prefs.STYLE_N96) "N96 — kısayol listesi" else "N95 — büyük saat + kısayol şeridi") {
+            overlay = SetOverlay.Choice(
+                "Ana ekran düzeni",
+                listOf("N95 — büyük saat + kısayol şeridi", "N96 — kısayol listesi"),
+                if (prefs.homeStyle == Prefs.STYLE_N96) 1 else 0
+            ) { prefs.homeStyle = if (it == 1) Prefs.STYLE_N96 else Prefs.STYLE_N95 }
+        },
+        SettingRow("Operatör adı", prefs.operatorName.ifBlank { "Otomatik (${Actions.systemOperator(ctx)})" }) {
+            overlay = SetOverlay.TextInput("Operatör adı (boş = otomatik)", prefs.operatorName) { prefs.operatorName = it }
+        },
+        SettingRow("N95 kısayolları", "${(prefs.shortcutsN95 ?: repo.defaultN95Shortcuts()).size} uygulama (en fazla 8)") {
+            picker = Picker.Multi("N95 kısayolları", 8, prefs.shortcutsN95 ?: repo.defaultN95Shortcuts()) { prefs.shortcutsN95 = it }
+        },
+        SettingRow("N96 kısayolları", "${(prefs.shortcutsN96 ?: repo.defaultN96Shortcuts()).size} uygulama (en fazla 12)") {
+            picker = Picker.Multi("N96 kısayolları", 12, prefs.shortcutsN96 ?: repo.defaultN96Shortcuts()) { prefs.shortcutsN96 = it }
+        },
+        SettingRow("Sol yazılım tuşu", appName(prefs.leftSoftkey, repo.defaultLeft())) {
+            picker = Picker.Single("Sol yazılım tuşu") { prefs.leftSoftkey = it }
+        },
+        SettingRow("Sağ yazılım tuşu", appName(prefs.rightSoftkey, repo.defaultRight())) {
+            picker = Picker.Single("Sağ yazılım tuşu") { prefs.rightSoftkey = it }
+        },
+        SettingRow("Menü sütun sayısı", "${prefs.menuColumns}") {
+            overlay = SetOverlay.Choice("Menü sütun sayısı", listOf("3 (S60 5. sürüm)", "4", "5"), prefs.menuColumns - 3) {
+                prefs.menuColumns = it + 3
+            }
+        },
+        SettingRow("Simge boyutu", listOf("Küçük", "Orta", "Büyük")[prefs.iconSize.coerceIn(0, 2)]) {
+            overlay = SetOverlay.Choice("Simge boyutu", listOf("Küçük", "Orta", "Büyük"), prefs.iconSize) { prefs.iconSize = it }
+        },
+        SettingRow("Tek dokunuşla aç", onOff(prefs.singleTapOpen) + if (prefs.singleTapOpen) "" else " — önce seç, sonra aç") {
+            prefs.singleTapOpen = !prefs.singleTapOpen
+        },
+        SettingRow("Otomatik klasörler", onOff(prefs.autoFolders)) { prefs.autoFolders = !prefs.autoFolders },
+        SettingRow("Yukarı kaydırınca menü", onOff(prefs.swipeUpForMenu)) { prefs.swipeUpForMenu = !prefs.swipeUpForMenu },
+        SettingRow("Sistem durum çubuğu", if (prefs.showStatusBar) "Göster" else "Gizle") { prefs.showStatusBar = !prefs.showStatusBar },
+        SettingRow("Klasör düzenini sıfırla", "${prefs.folderAssignments.size} özel atama") {
+            overlay = SetOverlay.Choice("Tüm klasör atamaları silinsin mi?", listOf("Evet, sıfırla", "Vazgeç"), -1) {
+                if (it == 0) prefs.folderAssignments = emptyMap()
+            }
+        },
+        SettingRow("Kısayolları sıfırla", "Varsayılan kısayollara dön") {
+            overlay = SetOverlay.Choice("Kısayollar sıfırlansın mı?", listOf("Evet, sıfırla", "Vazgeç"), -1) {
+                if (it == 0) { prefs.shortcutsN95 = null; prefs.shortcutsN96 = null; prefs.leftSoftkey = null; prefs.rightSoftkey = null }
+            }
+        },
+        SettingRow("Varsayılan ana ekran yap", "Android ana ekran ayarlarını aç") { Actions.homeSettings(ctx) },
+        SettingRow("Hakkında", "S60 Launcher ${appVersion(ctx)}") { },
+    )
+
+    Box(Modifier.fillMaxSize().metalBackground()) {
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.statusBarsPadding()) { S60Header("Ayarlar", now, is24) }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+                items(rows.size) { i ->
+                    val r = rows[i]
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .s60Highlight(i == selected)
+                            .clickable { selected = i; r.onClick() }
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        S60Text(r.title, size = 16.sp, weight = FontWeight.Medium)
+                        Spacer(Modifier.height(2.dp))
+                        S60Text(r.value, size = 13.sp, color = if (i == selected) S60.text else S60.textDim)
+                    }
+                }
+            }
+            SoftkeyBar(
+                left = "",
+                center = "Değiştir",
+                right = "Geri",
+                onLeft = {},
+                onCenter = { rows.getOrNull(selected)?.onClick?.invoke() },
+                onRight = onExit,
+            )
+        }
+        when (val o = overlay) {
+            null -> Unit
+            is SetOverlay.Choice -> S60ListPopup(
+                title = o.title,
+                options = o.options.mapIndexed { i, s -> S60Option((if (i == o.selected) "● " else "○ ") + s) { o.onPick(i) } },
+                onDismiss = { if (overlay == o) overlay = null },
+                selectedIndex = o.selected
+            )
+            is SetOverlay.TextInput -> S60TextDialog(o.title, o.initial, o.onOk) { if (overlay == o) overlay = null }
+        }
+    }
+}
+
+// ---------------- Uygulama seçici ----------------
+
+@Composable
+private fun AppPicker(repo: AppRepository, picker: Picker, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val now by rememberNow()
+    val is24 = android.text.format.DateFormat.is24HourFormat(ctx)
+    val chosen = remember { mutableStateListOf<String>().apply { if (picker is Picker.Multi) addAll(picker.initial) } }
+    BackHandler { onClose() }
+
+    Box(Modifier.fillMaxSize().metalBackground()) {
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.statusBarsPadding()) {
+                S60Header(
+                    when (picker) {
+                        is Picker.Multi -> "${picker.title} (${chosen.size}/${picker.max})"
+                        is Picker.Single -> picker.title
+                    },
+                    now, is24
+                )
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                if (picker is Picker.Single) {
+                    item {
+                        PickerRow(null, "Yok (boş bırak)", false, false) { picker.onPick(""); onClose() }
+                    }
+                    item {
+                        PickerRow(null, "Varsayılan", false, false) { picker.onPick(null); onClose() }
+                    }
+                }
+                items(repo.apps.value, key = { it.key }) { app ->
+                    val idx = chosen.indexOf(app.key)
+                    PickerRow(app, app.label, picker is Picker.Multi, idx >= 0, if (idx >= 0) idx + 1 else 0) {
+                        when (picker) {
+                            is Picker.Single -> { picker.onPick(app.key); onClose() }
+                            is Picker.Multi -> {
+                                if (idx >= 0) chosen.removeAt(idx)
+                                else if (chosen.size < picker.max) chosen.add(app.key)
+                            }
+                        }
+                    }
+                }
+            }
+            SoftkeyBar(
+                left = if (picker is Picker.Multi) "Tamam" else "",
+                center = if (picker is Picker.Multi) "Temizle" else "",
+                right = "İptal",
+                onLeft = {
+                    if (picker is Picker.Multi) { picker.onDone(chosen.toList()); onClose() }
+                },
+                onCenter = { chosen.clear() },
+                onRight = onClose,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PickerRow(app: AppEntry?, label: String, checkable: Boolean, checked: Boolean, order: Int = 0, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .s60Highlight(checked)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (app != null) AppIcon(app, 32.dp) else Spacer(Modifier.size(32.dp))
+        Spacer(Modifier.width(12.dp))
+        S60Text(label, size = 16.sp, modifier = Modifier.weight(1f))
+        if (checkable) {
+            Box(
+                Modifier
+                    .size(24.dp)
+                    .background(if (checked) Color(0xFFE8E8E8) else Color(0x22FFFFFF), RoundedCornerShape(4.dp))
+                    .border(1.dp, Color(0xFFAAAAAA), RoundedCornerShape(4.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (checked) S60Text("$order", size = 13.sp, color = Color.Black, weight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+private fun appVersion(ctx: android.content.Context): String =
+    try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (_: Exception) { "" }

@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.S60" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF1C1C1C</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+    </style>
+</resources>

@@ -1,0 +1,122 @@
+package com.s60.launcher
+
+import android.content.Intent
+import android.content.pm.LauncherApps
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import com.s60.launcher.ui.HomeScreen
+import com.s60.launcher.ui.MenuScreen
+import com.s60.launcher.ui.SettingsScreen
+import kotlinx.coroutines.launch
+
+enum class Screen { HOME, MENU, SETTINGS }
+
+class MainActivity : ComponentActivity() {
+
+    private lateinit var prefs: Prefs
+    private lateinit var repo: AppRepository
+    private val screen = mutableStateOf(Screen.HOME)
+    private val operator = mutableStateOf("")
+    private var settingsFrom = Screen.HOME
+
+    private val callback = object : LauncherApps.Callback() {
+        override fun onPackageRemoved(packageName: String?, user: UserHandle?) = reload()
+        override fun onPackageAdded(packageName: String?, user: UserHandle?) = reload()
+        override fun onPackageChanged(packageName: String?, user: UserHandle?) = reload()
+        override fun onPackagesAvailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) = reload()
+        override fun onPackagesUnavailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) = reload()
+    }
+
+    private fun reload() {
+        IconCache.clear()
+        lifecycleScope.launch { repo.reload() }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
+        super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        repo = AppRepository(this)
+        lifecycleScope.launch { repo.reload() }
+        getSystemService(LauncherApps::class.java)?.registerCallback(callback, Handler(Looper.getMainLooper()))
+
+        setContent {
+            val showBar = prefs.showStatusBar
+            LaunchedEffect(showBar) {
+                val c = WindowCompat.getInsetsController(window, window.decorView)
+                c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (showBar) c.show(WindowInsetsCompat.Type.statusBars()) else c.hide(WindowInsetsCompat.Type.statusBars())
+            }
+
+            AnimatedContent(
+                targetState = screen.value,
+                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                label = "ekran"
+            ) { s ->
+                when (s) {
+                    Screen.HOME -> {
+                        BackHandler { /* ana ekranda geri tuşu bir şey yapmaz */ }
+                        HomeScreen(
+                            repo = repo,
+                            prefs = prefs,
+                            operator = operator.value,
+                            onOpenMenu = { screen.value = Screen.MENU },
+                            onOpenSettings = { settingsFrom = Screen.HOME; screen.value = Screen.SETTINGS },
+                        )
+                    }
+                    Screen.MENU -> MenuScreen(
+                        repo = repo,
+                        prefs = prefs,
+                        onExit = { screen.value = Screen.HOME },
+                        onOpenSettings = { settingsFrom = Screen.MENU; screen.value = Screen.SETTINGS },
+                    )
+                    Screen.SETTINGS -> SettingsScreen(
+                        repo = repo,
+                        prefs = prefs,
+                        onExit = {
+                            operator.value = Actions.operatorName(this@MainActivity, prefs)
+                            screen.value = settingsFrom
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        operator.value = Actions.operatorName(this, prefs)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Ana ekran tuşuna basılınca her zaman ana ekrana dön
+        if (intent.action == Intent.ACTION_MAIN) screen.value = Screen.HOME
+    }
+
+    override fun onDestroy() {
+        getSystemService(LauncherApps::class.java)?.unregisterCallback(callback)
+        super.onDestroy()
+    }
+}

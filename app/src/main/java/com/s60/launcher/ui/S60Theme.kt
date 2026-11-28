@@ -1,0 +1,502 @@
+package com.s60.launcher.ui
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.s60.launcher.AppEntry
+import com.s60.launcher.IconCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+import kotlin.random.Random
+
+object S60 {
+    val text = Color(0xFFEFEFEF)
+    val textDim = Color(0xFFA8A8A8)
+    val line = Color(0xFF4A4A4A)
+    val panel = Color(0xCC161616)
+    val folderLight = Color(0xFFFFE066)
+    val folderDark = Color(0xFFE3A214)
+}
+
+// ---------------- Fırçalanmış metal arka plan ----------------
+
+fun Modifier.metalBackground(): Modifier = drawWithCache {
+    val w = max(1, size.width.toInt())
+    val h = max(1, size.height.toInt())
+    val img = makeMetal(w, h)
+    onDrawBehind { drawImage(img) }
+}
+
+private fun makeMetal(w: Int, h: Int): ImageBitmap {
+    val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    // temel degrade
+    p.shader = android.graphics.LinearGradient(
+        0f, 0f, 0f, h.toFloat(),
+        intArrayOf(0xFF2E2E2E.toInt(), 0xFF242424.toInt(), 0xFF1A1A1A.toInt()),
+        floatArrayOf(0f, 0.5f, 1f),
+        android.graphics.Shader.TileMode.CLAMP
+    )
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+    p.shader = null
+    // fırça izleri
+    val rnd = Random(60)
+    p.strokeWidth = 1f
+    repeat(h * 2) {
+        val y = rnd.nextFloat() * h
+        val x = rnd.nextFloat() * w
+        val len = w * (0.15f + rnd.nextFloat() * 0.6f)
+        val light = rnd.nextBoolean()
+        val a = 6 + rnd.nextInt(14)
+        p.color = if (light) android.graphics.Color.argb(a, 255, 255, 255) else android.graphics.Color.argb(a + 6, 0, 0, 0)
+        c.drawLine(x - len / 2, y, x + len / 2, y, p)
+    }
+    // ince çizikler
+    repeat(w / 6) {
+        val x = rnd.nextFloat() * w
+        val y = rnd.nextFloat() * h
+        val l = 20f + rnd.nextFloat() * 120f
+        val ang = (rnd.nextFloat() - 0.5f) * 1.2f
+        p.color = android.graphics.Color.argb(10 + rnd.nextInt(10), 255, 255, 255)
+        c.drawLine(x, y, x + l * kotlin.math.cos(ang), y + l * kotlin.math.sin(ang), p)
+    }
+    // kenar karartma
+    p.shader = android.graphics.RadialGradient(
+        w / 2f, h / 2.4f, max(w, h) * 0.75f,
+        intArrayOf(0x00000000, 0x00000000, 0x99000000.toInt()),
+        floatArrayOf(0f, 0.55f, 1f),
+        android.graphics.Shader.TileMode.CLAMP
+    )
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+    return bmp.asImageBitmap()
+}
+
+// ---------------- Seçim vurgusu (S60 parlak çerçeve) ----------------
+
+private val HighlightShape = RoundedCornerShape(6.dp)
+
+fun Modifier.s60Highlight(selected: Boolean): Modifier =
+    if (!selected) this
+    else this
+        .clip(HighlightShape)
+        .background(
+            Brush.verticalGradient(
+                listOf(Color(0xFF8A8A8A), Color(0xFF5A5A5A), Color(0xFF3A3A3A), Color(0xFF4A4A4A))
+            ),
+            HighlightShape
+        )
+        .border(
+            1.5.dp,
+            Brush.verticalGradient(listOf(Color(0xFFF4F4F4), Color(0xFF9A9A9A), Color(0xFFD0D0D0))),
+            HighlightShape
+        )
+
+fun Modifier.noRippleClick(onClick: () -> Unit): Modifier = this.clickable(
+    interactionSource = MutableInteractionSource(), indication = null, onClick = onClick
+)
+
+// ---------------- Yazılar ----------------
+
+@Composable
+fun S60Text(
+    text: String,
+    size: TextUnit = 15.sp,
+    color: Color = S60.text,
+    weight: FontWeight = FontWeight.Normal,
+    modifier: Modifier = Modifier,
+    align: TextAlign = TextAlign.Start,
+    maxLines: Int = 1,
+) {
+    Text(
+        text = text,
+        modifier = modifier,
+        style = TextStyle(
+            color = color,
+            fontSize = size,
+            fontWeight = weight,
+            textAlign = align,
+            shadow = androidx.compose.ui.graphics.Shadow(Color(0xAA000000), Offset(0f, 2f), 3f)
+        ),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+// ---------------- Yazılım tuşu çubuğu ----------------
+
+@Composable
+fun SoftkeyBar(
+    left: String,
+    center: String,
+    right: String,
+    onLeft: () -> Unit,
+    onCenter: () -> Unit,
+    onRight: () -> Unit,
+    onLeftLong: (() -> Unit)? = null,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color(0xFF3C3C3C), Color(0xFF1E1E1E), Color(0xFF0E0E0E))))
+            .navigationBarsPadding()
+    ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF6A6A6A)))
+        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+            SoftkeyCell(left, TextAlign.Start, Modifier.weight(1f), onLeft)
+            SoftkeyCell(center, TextAlign.Center, Modifier.weight(1f), onCenter)
+            SoftkeyCell(right, TextAlign.End, Modifier.weight(1f), onRight)
+        }
+    }
+}
+
+@Composable
+private fun SoftkeyCell(label: String, align: TextAlign, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .fillMaxHeight()
+            .clickable(enabled = label.isNotEmpty(), onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = when (align) {
+            TextAlign.Start -> Alignment.CenterStart
+            TextAlign.End -> Alignment.CenterEnd
+            else -> Alignment.Center
+        }
+    ) {
+        S60Text(label, size = 16.sp, weight = FontWeight.Medium, align = align)
+    }
+}
+
+// ---------------- Uygulama simgesi ----------------
+
+@Composable
+fun AppIcon(app: AppEntry, size: Dp, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val bmp by produceState(IconCache.peek(app.key), app.key) {
+        if (value == null) value = withContext(Dispatchers.IO) { IconCache.load(ctx, app) }
+    }
+    val b = bmp
+    if (b != null) Image(bitmap = b, contentDescription = app.label, modifier = modifier.size(size))
+    else Spacer(modifier.size(size))
+}
+
+/** Symbian tarzı sarı klasör (özgün çizim) */
+@Composable
+fun FolderIcon(size: Dp, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val r = CornerRadius(w * 0.06f)
+        // arka kapak + sekme
+        val back = Path().apply {
+            moveTo(w * 0.08f, h * 0.22f)
+            lineTo(w * 0.40f, h * 0.22f)
+            lineTo(w * 0.48f, h * 0.30f)
+            lineTo(w * 0.92f, h * 0.30f)
+            lineTo(w * 0.92f, h * 0.84f)
+            lineTo(w * 0.08f, h * 0.84f)
+            close()
+        }
+        drawPath(back, Brush.verticalGradient(listOf(Color(0xFFD99A10), Color(0xFFB07808))))
+        // ön kapak
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                listOf(S60.folderLight, Color(0xFFFFCC33), S60.folderDark),
+                startY = h * 0.36f, endY = h * 0.86f
+            ),
+            topLeft = Offset(w * 0.06f, h * 0.36f),
+            size = Size(w * 0.88f, h * 0.50f),
+            cornerRadius = r
+        )
+        // parlama çizgisi
+        drawLine(
+            Color(0xCCFFFFFF), Offset(w * 0.10f, h * 0.395f), Offset(w * 0.90f, h * 0.395f),
+            strokeWidth = w * 0.02f, cap = StrokeCap.Round
+        )
+        // gölge kenarı
+        drawRoundRect(
+            color = Color(0x55000000),
+            topLeft = Offset(w * 0.06f, h * 0.36f),
+            size = Size(w * 0.88f, h * 0.50f),
+            cornerRadius = r,
+            style = Stroke(w * 0.015f)
+        )
+    }
+}
+
+// ---------------- Saat / pil ----------------
+
+@Composable
+fun rememberNow(): State<Long> = produceState(System.currentTimeMillis()) {
+    while (true) {
+        value = System.currentTimeMillis()
+        delay(1000 - value % 1000)
+    }
+}
+
+@Composable
+fun AnalogClock(now: Long, size: Dp) {
+    val cal = remember { java.util.Calendar.getInstance() }
+    cal.timeInMillis = now
+    val hour = cal.get(java.util.Calendar.HOUR) + cal.get(java.util.Calendar.MINUTE) / 60f
+    val minute = cal.get(java.util.Calendar.MINUTE) + cal.get(java.util.Calendar.SECOND) / 60f
+    Canvas(Modifier.size(size)) {
+        val r = this.size.minDimension / 2
+        drawCircle(Brush.verticalGradient(listOf(Color(0xFFF0F0F0), Color(0xFF8A8A8A), Color(0xFFD8D8D8))), r)
+        drawCircle(Brush.verticalGradient(listOf(Color(0xFF3A3A3A), Color(0xFF151515))), r * 0.84f)
+        for (i in 0 until 12) {
+            rotate(i * 30f) {
+                drawLine(
+                    Color(0xFFBDBDBD), Offset(center.x, center.y - r * 0.78f), Offset(center.x, center.y - r * 0.66f),
+                    strokeWidth = r * 0.06f
+                )
+            }
+        }
+        rotate(hour * 30f) {
+            drawLine(Color.White, center, Offset(center.x, center.y - r * 0.45f), strokeWidth = r * 0.11f, cap = StrokeCap.Round)
+        }
+        rotate(minute * 6f) {
+            drawLine(Color.White, center, Offset(center.x, center.y - r * 0.68f), strokeWidth = r * 0.07f, cap = StrokeCap.Round)
+        }
+        drawCircle(Color(0xFFE0E0E0), r * 0.08f)
+    }
+}
+
+data class BatteryInfo(val level: Int, val charging: Boolean)
+
+@Composable
+fun rememberBattery(): State<BatteryInfo> {
+    val ctx = LocalContext.current
+    val state = remember { mutableStateOf(BatteryInfo(100, false)) }
+    DisposableEffect(Unit) {
+        fun parse(i: Intent?) {
+            if (i == null) return
+            val lvl = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            if (lvl >= 0) state.value = BatteryInfo(
+                lvl * 100 / max(1, scale),
+                status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+            )
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) = parse(i)
+        }
+        parse(ctx.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED))
+        onDispose { ctx.unregisterReceiver(receiver) }
+    }
+    return state
+}
+
+/** S60 tarzı dikey pil çubukları (aşağıdan yukarı genişleyen) */
+@Composable
+fun BatteryBars(info: BatteryInfo, modifier: Modifier = Modifier) {
+    val bars = 7
+    val filled = ((info.level + 6) * bars / 100).coerceIn(0, bars)
+    Column(modifier.width(22.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        for (i in bars - 1 downTo 0) {
+            val on = i < filled
+            Box(
+                Modifier
+                    .height(3.dp)
+                    .width((8 + i * 2).dp)
+                    .background(
+                        if (on) (if (info.charging) Color(0xFF8BE36B) else Color(0xFFEDEDED)) else Color(0xFF4A4A4A),
+                        RoundedCornerShape(1.dp)
+                    )
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Box(Modifier.size(10.dp, 6.dp).border(1.dp, Color(0xFFBDBDBD), RoundedCornerShape(1.dp)))
+    }
+}
+
+// ---------------- Seçenekler menüsü / diyaloglar ----------------
+
+data class S60Option(val label: String, val action: () -> Unit)
+
+/** S60 tarzı açılan liste (Seçenekler menüsü, uzun basma menüsü, seçim listesi) */
+@Composable
+fun BoxScope.S60ListPopup(
+    title: String?,
+    options: List<S60Option>,
+    onDismiss: () -> Unit,
+    selectedIndex: Int = -1,
+) {
+    var hi by remember { mutableIntStateOf(selectedIndex) }
+    Box(
+        Modifier
+            .matchParentSize()
+            .background(Color(0x88000000))
+            .noRippleClick(onDismiss)
+    )
+    Column(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color(0xF2363636), Color(0xF21A1A1A))))
+            .noRippleClick { }
+    ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF8A8A8A)))
+        if (title != null) {
+            S60Text(title, size = 17.sp, weight = FontWeight.Bold, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 6.dp))
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(S60.line))
+        }
+        LazyColumn(Modifier.heightIn(max = 420.dp).padding(horizontal = 8.dp, vertical = 6.dp)) {
+            itemsIndexed(options) { i, opt ->
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .s60Highlight(i == hi)
+                        .clickable {
+                            hi = i
+                            onDismiss()
+                            opt.action()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                ) {
+                    S60Text(opt.label, size = 16.sp)
+                }
+            }
+        }
+        SoftkeyBar("", "", "İptal", {}, {}, onDismiss)
+    }
+}
+
+@Composable
+fun BoxScope.S60TextDialog(
+    title: String,
+    initial: String,
+    onOk: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember { mutableStateOf(initial) }
+    val focus = remember { FocusRequester() }
+    Box(Modifier.matchParentSize().background(Color(0x88000000)).noRippleClick(onDismiss))
+    Column(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color(0xF2363636), Color(0xF21A1A1A))))
+            .noRippleClick { }
+    ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF8A8A8A)))
+        S60Text(title, size = 17.sp, weight = FontWeight.Bold, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 8.dp))
+        BasicTextField(
+            value = text,
+            onValueChange = { text = it },
+            singleLine = true,
+            textStyle = TextStyle(color = Color.Black, fontSize = 17.sp),
+            cursorBrush = SolidColor(Color.Black),
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .fillMaxWidth()
+                .background(Color(0xFFF2F2F2), RoundedCornerShape(4.dp))
+                .border(1.dp, Color(0xFF9A9A9A), RoundedCornerShape(4.dp))
+                .padding(10.dp)
+                .focusRequester(focus)
+        )
+        Spacer(Modifier.height(8.dp))
+        SoftkeyBar("Tamam", "", "İptal", { onDismiss(); onOk(text.trim()) }, {}, onDismiss)
+    }
+    LaunchedEffect(Unit) {
+        delay(100)
+        try { focus.requestFocus() } catch (_: Exception) {}
+    }
+}
+
+/** Ekran başlığı: "Menü" + saat, altında ince çizgi */
+@Composable
+fun S60Header(title: String, now: Long, is24: Boolean, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+    val fmt = remember(is24) { java.text.SimpleDateFormat(if (is24) "HH:mm" else "h:mm", java.util.Locale("tr", "TR")) }
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            S60Text(title, size = 20.sp, weight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            if (trailing != null) trailing()
+            S60Text(fmt.format(java.util.Date(now)), size = 14.sp, color = S60.textDim)
+        }
+        Box(
+            Modifier.fillMaxWidth().height(1.dp)
+                .background(Brush.horizontalGradient(listOf(Color(0x00FFFFFF), Color(0x66FFFFFF), Color(0x00FFFFFF))))
+        )
+    }
+}
+
+@Composable
+fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier
+            .background(S60.panel, RoundedCornerShape(8.dp))
+            .border(1.dp, Color(0xFF3E3E3E), RoundedCornerShape(8.dp))
+    ) { content() }
+}

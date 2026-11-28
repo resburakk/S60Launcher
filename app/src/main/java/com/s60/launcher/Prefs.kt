@@ -1,0 +1,113 @@
+package com.s60.launcher
+
+import android.content.Context
+import androidx.compose.runtime.mutableStateOf
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
+
+/** Tüm ayarlar. Her değer Compose durumu olarak tutulur, değişince arayüz kendiliğinden yenilenir. */
+class Prefs(context: Context) {
+
+    private val sp = context.getSharedPreferences("s60_ayarlar", Context.MODE_PRIVATE)
+
+    /** "n95" = büyük saat + yatay kısayol şeridi, "n96" = dikey kısayol listesi */
+    var homeStyle by stringPref("home_style", STYLE_N95)
+
+    /** Boş = sistemden otomatik al */
+    var operatorName by stringPref("operator_name", "")
+
+    /** Kısayol listeleri (uygulama anahtarları). null = henüz düzenlenmedi, varsayılanlar kullanılır */
+    var shortcutsN95 by listPref("shortcuts_n95")
+    var shortcutsN96 by listPref("shortcuts_n96")
+
+    /** Yazılım tuşları. null = varsayılan (sol: Kamera, sağ: Mesajlar), "" = boş */
+    var leftSoftkey by nullableStringPref("left_softkey")
+    var rightSoftkey by nullableStringPref("right_softkey")
+
+    var menuColumns by intPref("menu_columns", 3)
+    /** 0 = küçük, 1 = orta, 2 = büyük */
+    var iconSize by intPref("icon_size", 1)
+    var singleTapOpen by boolPref("single_tap_open", true)
+    var autoFolders by boolPref("auto_folders", true)
+    var showStatusBar by boolPref("show_status_bar", true)
+    var swipeUpForMenu by boolPref("swipe_up_menu", true)
+
+    /** uygulama anahtarı -> klasör adı ("@top" = ana menü) */
+    var folderAssignments by mapPref("folder_assign")
+
+    fun assignFolder(appKey: String, folder: String?) {
+        val m = folderAssignments.toMutableMap()
+        if (folder == null) m.remove(appKey) else m[appKey] = folder
+        folderAssignments = m
+    }
+
+    // ---------------- yardımcılar ----------------
+
+    private fun stringPref(key: String, def: String) = object : ReadWriteProperty<Any?, String> {
+        val state = mutableStateOf(sp.getString(key, def) ?: def)
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = state.value
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) {
+            state.value = value
+            sp.edit().putString(key, value).apply()
+        }
+    }
+
+    private fun nullableStringPref(key: String) = object : ReadWriteProperty<Any?, String?> {
+        val state = mutableStateOf(if (sp.contains(key)) sp.getString(key, "") else null)
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = state.value
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String?) {
+            state.value = value
+            if (value == null) sp.edit().remove(key).apply() else sp.edit().putString(key, value).apply()
+        }
+    }
+
+    private fun intPref(key: String, def: Int) = object : ReadWriteProperty<Any?, Int> {
+        val state = mutableStateOf(sp.getInt(key, def))
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = state.value
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) {
+            state.value = value
+            sp.edit().putInt(key, value).apply()
+        }
+    }
+
+    private fun boolPref(key: String, def: Boolean) = object : ReadWriteProperty<Any?, Boolean> {
+        val state = mutableStateOf(sp.getBoolean(key, def))
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = state.value
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) {
+            state.value = value
+            sp.edit().putBoolean(key, value).apply()
+        }
+    }
+
+    private fun listPref(key: String) = object : ReadWriteProperty<Any?, List<String>?> {
+        val state = mutableStateOf(
+            if (sp.contains(key)) (sp.getString(key, "") ?: "").split('\n').filter { it.isNotBlank() } else null
+        )
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = state.value
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: List<String>?) {
+            state.value = value
+            if (value == null) sp.edit().remove(key).apply()
+            else sp.edit().putString(key, value.joinToString("\n")).apply()
+        }
+    }
+
+    private fun mapPref(key: String) = object : ReadWriteProperty<Any?, Map<String, String>> {
+        val state = mutableStateOf(
+            (sp.getString(key, "") ?: "").split('\n').mapNotNull {
+                val i = it.indexOf('\t')
+                if (i > 0) it.substring(0, i) to it.substring(i + 1) else null
+            }.toMap()
+        )
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = state.value
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Map<String, String>) {
+            state.value = value
+            sp.edit().putString(key, value.entries.joinToString("\n") { "${it.key}\t${it.value}" }).apply()
+        }
+    }
+
+    companion object {
+        const val STYLE_N95 = "n95"
+        const val STYLE_N96 = "n96"
+        const val TOP = "@top"
+    }
+}
