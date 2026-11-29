@@ -30,6 +30,10 @@ class Prefs(context: Context) {
     var singleTapOpen by boolPref("single_tap_open", true)
     var autoFolders by boolPref("auto_folders", true)
     var showStatusBar by boolPref("show_status_bar", true)
+    /** OLED siyah kenarlar (üst ve alt, simetrik) */
+    var blackBars by boolPref("black_bars", true)
+    /** Kenar yüksekliği, ekran yüksekliğinin yüzdesi */
+    var blackBarSize by intPref("black_bar_size", 5)
 
     /** Ana ekrandaki kısayol simgelerinin arkasındaki bar */
     var shortcutBarVisible by boolPref("shortcut_bar_visible", true)

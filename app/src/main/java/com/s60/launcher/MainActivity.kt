@@ -30,6 +30,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.dp
 import com.s60.launcher.ui.MenuScreen
 import com.s60.launcher.ui.SettingsScreen
 import kotlinx.coroutines.launch
@@ -89,7 +95,21 @@ class MainActivity : ComponentActivity() {
                 if (showBar) c.show(WindowInsetsCompat.Type.statusBars()) else c.hide(WindowInsetsCompat.Type.statusBars())
             }
 
+            // OLED siyah kenarlar: üstte ve altta simetrik, keskin siyah bant — ekran o kısımlarda yokmuş gibi
+            androidx.compose.foundation.layout.BoxWithConstraints(
+                Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)
+            ) {
+            val bar = if (prefs.blackBars) maxHeight * (prefs.blackBarSize / 100f) else 0.dp
             Column(Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Spacer(Modifier.height(bar))
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    // kenarlar sistem çubuklarının yerini kapladığı için içerik ayrıca boşluk bırakmasın
+                    .consumeWindowInsets(PaddingValues(top = bar, bottom = bar))
+            ) {
             // Bildirim çubuğu gizliyse, bilgileri S60 tarzı kendi şeridimizde göster
             // Ana ekranda büyük N95/N96 başlığı zaten saat, sinyal ve pili gösteriyor: şerit sadece diğer ekranlarda
             if (!showBar && prefs.showStrip && screen.value != Screen.HOME) StatusStrip(repo)
@@ -135,6 +155,9 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+            }
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.height(bar))
             }
             }
         }

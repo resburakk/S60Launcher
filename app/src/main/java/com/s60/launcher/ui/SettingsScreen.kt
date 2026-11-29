@@ -200,6 +200,15 @@ fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
         },
         SettingRow("Otomatik klasörler", onOff(prefs.autoFolders)) { prefs.autoFolders = !prefs.autoFolders },
         SettingRow("Yukarı kaydırınca menü", onOff(prefs.swipeUpForMenu)) { prefs.swipeUpForMenu = !prefs.swipeUpForMenu },
+        SettingRow("Siyah kenarlar (OLED)", if (prefs.blackBars) "Açık — üstte ve altta %${prefs.blackBarSize}" else "Kapalı") {
+            prefs.blackBars = !prefs.blackBars
+        },
+        SettingRow("Siyah kenar yüksekliği", "%${prefs.blackBarSize}") {
+            val opts = listOf(3, 4, 5, 6, 7, 8)
+            overlay = SetOverlay.Choice("Siyah kenar yüksekliği", opts.map { "%$it" + if (it == 5) " (varsayılan)" else "" }, opts.indexOf(prefs.blackBarSize)) {
+                prefs.blackBarSize = opts[it]
+            }
+        },
         SettingRow(
             "Bildirim çubuğu",
             if (prefs.showStatusBar) "Açık (Android çubuğu)" else "Kapalı — bilgiler S60 şeridinde ve ana ekranda"
