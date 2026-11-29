@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,9 @@ import java.io.File
 object WallpaperStore {
     val image = mutableStateOf<ImageBitmap?>(null)
     val dim = mutableFloatStateOf(0.25f)
+
+    /** Açılır menüler için duvar kağıdından alınan renkler (üst, alt). null = metal (koyu gri) */
+    val popupColors = mutableStateOf<Pair<Color, Color>?>(null)
 
     private fun customFile(ctx: Context) = File(ctx.filesDir, "duvar_kagidi.jpg")
 
@@ -38,6 +42,7 @@ object WallpaperStore {
                 }
             } catch (_: Throwable) { null }
         }
+        popupColors.value = bmp?.let { withContext(Dispatchers.Default) { paletteOf(it) } }
         image.value = bmp?.asImageBitmap()?.also { it.prepareToDraw() }
         dim.floatValue = prefs.wallpaperDim / 100f
     }
@@ -68,6 +73,25 @@ object WallpaperStore {
         o.inSampleSize = sample(o.outHeight, targetHeight(ctx))
         o.inJustDecodeBounds = false
         return BitmapFactory.decodeFile(f.path, o)
+    }
+
+    /**
+     * Resmin orta ve alt kısmının ortalama renklerini al, yazılar okunaklı kalsın diye koyulaştır.
+     * Menü ekranın alt yarısında açıldığı için oradaki renklere uyar.
+     */
+    private fun paletteOf(bmp: Bitmap): Pair<Color, Color> {
+        val strip = Bitmap.createScaledBitmap(bmp, 1, 20, true)
+        fun at(fraction: Float): Color {
+            val c = strip.getPixel(0, (fraction * 19).toInt().coerceIn(0, 19))
+            return Color(c)
+        }
+        fun deepen(c: Color, k: Float): Color {
+            // koyulaştır ama doygunluğu koru
+            return Color(c.red * k, c.green * k, c.blue * k, 0.96f)
+        }
+        val top = deepen(at(0.45f), 0.62f)
+        val bottom = deepen(at(0.85f), 0.42f)
+        return top to bottom
     }
 
     private fun sample(h: Int, target: Int): Int {

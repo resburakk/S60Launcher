@@ -169,14 +169,15 @@ fun Modifier.s60Highlight(selected: Boolean): Modifier =
     else this
         .clip(HighlightShape)
         .background(
+            // yarı saydam cam: hem duvar kağıdında hem metalde uyumlu
             Brush.verticalGradient(
-                listOf(Color(0xFF8A8A8A), Color(0xFF5A5A5A), Color(0xFF3A3A3A), Color(0xFF4A4A4A))
+                listOf(Color(0x66FFFFFF), Color(0x33FFFFFF), Color(0x22FFFFFF), Color(0x2EFFFFFF))
             ),
             HighlightShape
         )
         .border(
             1.5.dp,
-            Brush.verticalGradient(listOf(Color(0xFFF4F4F4), Color(0xFF9A9A9A), Color(0xFFD0D0D0))),
+            Brush.verticalGradient(listOf(Color(0xE6FFFFFF), Color(0x66FFFFFF), Color(0x99FFFFFF))),
             HighlightShape
         )
 
@@ -223,13 +224,19 @@ fun SoftkeyBar(
     onRight: () -> Unit,
     onLeftLong: (() -> Unit)? = null,
 ) {
+    // Şeffaf: duvar kağıdı görünür (metal temada eskisi gibi koyu)
+    val metal = com.s60.launcher.WallpaperStore.image.value == null
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color(0xFF3C3C3C), Color(0xFF1E1E1E), Color(0xFF0E0E0E))))
+            .then(
+                if (metal) Modifier.background(
+                    Brush.verticalGradient(listOf(Color(0xFF3C3C3C), Color(0xFF1E1E1E), Color(0xFF0E0E0E)))
+                ) else Modifier
+            )
             .navigationBarsPadding()
     ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF6A6A6A)))
+        if (metal) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF6A6A6A)))
         Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
             SoftkeyCell(left, TextAlign.Start, Modifier.weight(1f), onLeft)
             SoftkeyCell(center, TextAlign.Center, Modifier.weight(1f), onCenter)
@@ -415,20 +422,19 @@ fun BoxScope.S60ListPopup(
     Box(
         Modifier
             .matchParentSize()
-            .background(Color(0x88000000))
+            .background(Color(0x66000000))
             .noRippleClick(onDismiss)
     )
     Column(
         Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color(0xF2363636), Color(0xF21A1A1A))))
+            .popupBackground()
             .noRippleClick { }
     ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF8A8A8A)))
         if (title != null) {
             S60Text(title, size = 17.sp, weight = FontWeight.Bold, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 6.dp))
-            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(S60.line))
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(Color(0x40FFFFFF)))
         }
         LazyColumn(Modifier.heightIn(max = 420.dp).padding(horizontal = 8.dp, vertical = 6.dp)) {
             itemsIndexed(options) { i, opt ->
@@ -460,15 +466,14 @@ fun BoxScope.S60TextDialog(
 ) {
     var text by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
-    Box(Modifier.matchParentSize().background(Color(0x88000000)).noRippleClick(onDismiss))
+    Box(Modifier.matchParentSize().background(Color(0x66000000)).noRippleClick(onDismiss))
     Column(
         Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color(0xF2363636), Color(0xF21A1A1A))))
+            .popupBackground()
             .noRippleClick { }
     ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF8A8A8A)))
         S60Text(title, size = 17.sp, weight = FontWeight.Bold, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 8.dp))
         BasicTextField(
             value = text,
@@ -603,4 +608,21 @@ fun WlanGlyph(size: Dp, on: Boolean) {
         }
         drawCircle(color, h * 0.08f, base)
     }
+}
+
+private val PopupShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+
+/** Açılır menü arka planı: duvar kağıdının renklerinden (yoksa koyu metal) */
+@Composable
+fun Modifier.popupBackground(): Modifier {
+    val pal = com.s60.launcher.WallpaperStore.popupColors.value
+    val colors = if (pal != null) listOf(pal.first, pal.second) else listOf(Color(0xF2363636), Color(0xF21A1A1A))
+    return this
+        .clip(PopupShape)
+        .background(Brush.verticalGradient(colors), PopupShape)
+        .border(
+            1.dp,
+            Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x00FFFFFF))),
+            PopupShape
+        )
 }
