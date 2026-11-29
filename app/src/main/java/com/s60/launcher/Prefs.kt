@@ -47,8 +47,18 @@ class Prefs(context: Context) {
     /** uygulama anahtarı -> klasör adı ("@top" = ana menü) */
     var folderAssignments by mapPref("folder_assign")
 
-    /** "grid" = 3 sütunlu ızgara, "list" = liste görünümü */
+    /** "grid" ızgara, "list" liste, "horseshoe" at nalı, "vshape" V şekli */
     var menuView by stringPref("menu_view", VIEW_GRID)
+    /** Izgarada ekrana tam 4 satır (3 sütunda 12 simge) sığdır */
+    var fitTwelve by boolPref("fit_twelve", true)
+    /** Dar S60 tarzı yazı tipi (Fira Sans Condensed) */
+    var s60Font by boolPref("s60_font", true)
+    /** Yazı boyutu: 0 küçük, 1 normal, 2 büyük */
+    var textSize by intPref("text_size", 1)
+    /** Seçili simge hafifçe "nefes alır" */
+    var iconAnimation by boolPref("icon_animation", true)
+    /** Ekran döndürme: false = sadece dikey, true = otomatik */
+    var autoRotate by boolPref("auto_rotate", false)
 
     /** Arka planda çalışan uygulamaların yanında mavi nokta (Kullanım erişimi izni gerekir) */
     var showRunningDots by boolPref("running_dots", true)
@@ -146,6 +156,8 @@ class Prefs(context: Context) {
         const val TOP = "@top"
         const val VIEW_GRID = "grid"
         const val VIEW_LIST = "list"
+        const val VIEW_HORSESHOE = "horseshoe"
+        const val VIEW_VSHAPE = "vshape"
         /** Yazılım tuşuna atanabilen özel eylem: Multimedya menüsü */
         const val KEY_MEDIA = "@media"
     }

@@ -73,6 +73,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             val showBar = prefs.showStatusBar
             LaunchedEffect(prefs.wallpaper, prefs.wallpaperDim) { WallpaperStore.load(this@MainActivity, prefs) }
+            // arayüz ayarlarını tüm ekranlara yay
+            androidx.compose.runtime.SideEffect {
+                com.s60.launcher.ui.UiState.s60Font.value = prefs.s60Font
+                com.s60.launcher.ui.UiState.textScale.floatValue = listOf(0.9f, 1f, 1.12f)[prefs.textSize.coerceIn(0, 2)]
+                com.s60.launcher.ui.UiState.animateIcons.value = prefs.iconAnimation
+            }
+            LaunchedEffect(prefs.autoRotate) {
+                requestedOrientation = if (prefs.autoRotate) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
             LaunchedEffect(showBar) {
                 val c = WindowCompat.getInsetsController(window, window.decorView)
                 c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

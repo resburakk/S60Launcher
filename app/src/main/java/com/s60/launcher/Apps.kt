@@ -298,6 +298,17 @@ object Actions {
         Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
     )
 
+    /** Sağ yazılım tuşuna basılı tutunca: sesli asistan (S60'taki sesli arama gibi) */
+    fun voiceAssistant(context: Context) {
+        for (action in listOf(Intent.ACTION_VOICE_COMMAND, "android.intent.action.ASSIST")) {
+            try {
+                context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: Exception) {}
+        }
+        Toast.makeText(context, "Sesli asistan bulunamadı", Toast.LENGTH_SHORT).show()
+    }
+
     fun homeSettings(context: Context) = start(context, Intent(Settings.ACTION_HOME_SETTINGS))
 
     private fun start(context: Context, intent: Intent) {

@@ -154,10 +154,22 @@ fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
                 prefs.shortcutBarRadius = opts[it]
             }
         },
-        SettingRow("Menü görünümü", if (prefs.menuView == Prefs.VIEW_LIST) "Liste" else "Izgara") {
-            overlay = SetOverlay.Choice("Menü görünümü", listOf("Izgara (4 x 3, S60)", "Liste"), if (prefs.menuView == Prefs.VIEW_LIST) 1 else 0) {
-                prefs.menuView = if (it == 1) Prefs.VIEW_LIST else Prefs.VIEW_GRID
-            }
+        SettingRow("Menü görünümü", MENU_VIEWS.firstOrNull { it.first == prefs.menuView }?.second ?: "Izgara") {
+            overlay = SetOverlay.Choice(
+                "Menü görünümü", MENU_VIEWS.map { it.second },
+                MENU_VIEWS.indexOfFirst { it.first == prefs.menuView }
+            ) { prefs.menuView = MENU_VIEWS[it].first }
+        },
+        SettingRow("Izgarada 12 simge sığdır", onOff(prefs.fitTwelve) + if (prefs.fitTwelve) " — 3 x 4, S60 gibi" else "") {
+            prefs.fitTwelve = !prefs.fitTwelve
+        },
+        SettingRow("Simge animasyonu", onOff(prefs.iconAnimation)) { prefs.iconAnimation = !prefs.iconAnimation },
+        SettingRow("Yazı tipi", if (prefs.s60Font) "S60 tarzı (dar)" else "Sistem") { prefs.s60Font = !prefs.s60Font },
+        SettingRow("Yazı boyutu", listOf("Küçük", "Normal", "Büyük")[prefs.textSize.coerceIn(0, 2)]) {
+            overlay = SetOverlay.Choice("Yazı boyutu", listOf("Küçük", "Normal", "Büyük"), prefs.textSize) { prefs.textSize = it }
+        },
+        SettingRow("Ekran döndürme", if (prefs.autoRotate) "Otomatik (yatay da olur)" else "Sadece dikey") {
+            prefs.autoRotate = !prefs.autoRotate
         },
         SettingRow(
             "Mavi nokta (son açılan uygulamalar)",
@@ -217,7 +229,8 @@ fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
     Box(Modifier.fillMaxSize().metalBackground()) {
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.statusBarsPadding().displayCutoutPadding()) { S60Header("Ayarlar", now, is24) }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+            val st = androidx.compose.foundation.lazy.rememberLazyListState()
+            LazyColumn(state = st, modifier = Modifier.weight(1f).fillMaxWidth().s60Scrollbar(st).padding(start = 8.dp, end = 14.dp, top = 4.dp, bottom = 4.dp)) {
                 items(rows.size) { i ->
                     val r = rows[i]
                     Column(
@@ -276,7 +289,8 @@ private fun AppPicker(repo: AppRepository, picker: Picker, onClose: () -> Unit) 
                     now, is24
                 )
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+            val st = androidx.compose.foundation.lazy.rememberLazyListState()
+            LazyColumn(state = st, modifier = Modifier.weight(1f).fillMaxWidth().s60Scrollbar(st).padding(start = 8.dp, end = 14.dp, top = 4.dp, bottom = 4.dp)) {
                 if (picker is Picker.Single) {
                     item {
                         PickerRow(null, "Yok (boş bırak)", false, false) { picker.onPick(""); onClose() }

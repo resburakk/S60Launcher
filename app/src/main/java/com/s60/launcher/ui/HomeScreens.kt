@@ -146,6 +146,7 @@ fun HomeScreen(
                 if (centerLabel == "Aç") Actions.launch(ctx, shortcuts[selected]) else onOpenMenu()
             },
             onRight = { if (rightIsMedia) onOpenMedia() else right?.let { Actions.launch(ctx, it) } },
+            onRightLong = { Actions.voiceAssistant(ctx) },
         )
     }
 }

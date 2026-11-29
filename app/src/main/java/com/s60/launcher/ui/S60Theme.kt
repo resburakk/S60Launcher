@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -75,6 +77,21 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.random.Random
+
+/** Arayüz genelindeki ayarlar (MainActivity ayarlardan eşitler) */
+object UiState {
+    val s60Font = mutableStateOf(true)
+    val textScale = androidx.compose.runtime.mutableFloatStateOf(1f)
+    val animateIcons = mutableStateOf(true)
+}
+
+/** Nokia Sans havasında, açık lisanslı (OFL) dar yazı tipi */
+val S60FontFamily = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(com.s60.launcher.R.font.s60_light, FontWeight.Light),
+    androidx.compose.ui.text.font.Font(com.s60.launcher.R.font.s60_regular, FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(com.s60.launcher.R.font.s60_medium, FontWeight.Medium),
+    androidx.compose.ui.text.font.Font(com.s60.launcher.R.font.s60_bold, FontWeight.Bold),
+)
 
 object S60 {
     val text = Color(0xFFEFEFEF)
@@ -202,7 +219,8 @@ fun S60Text(
         modifier = modifier,
         style = TextStyle(
             color = color,
-            fontSize = size,
+            fontSize = size * UiState.textScale.floatValue,
+            fontFamily = if (UiState.s60Font.value) S60FontFamily else null,
             fontWeight = weight,
             textAlign = align,
             shadow = androidx.compose.ui.graphics.Shadow(Color(0xAA000000), Offset(0f, 2f), 3f)
@@ -223,6 +241,7 @@ fun SoftkeyBar(
     onCenter: () -> Unit,
     onRight: () -> Unit,
     onLeftLong: (() -> Unit)? = null,
+    onRightLong: (() -> Unit)? = null,
 ) {
     // Şeffaf: duvar kağıdı görünür (metal temada eskisi gibi koyu)
     val metal = com.s60.launcher.WallpaperStore.image.value == null
@@ -238,19 +257,20 @@ fun SoftkeyBar(
     ) {
         if (metal) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF6A6A6A)))
         Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-            SoftkeyCell(left, TextAlign.Start, Modifier.weight(1f), onLeft)
+            SoftkeyCell(left, TextAlign.Start, Modifier.weight(1f), onLeft, onLeftLong)
             SoftkeyCell(center, TextAlign.Center, Modifier.weight(1f), onCenter)
-            SoftkeyCell(right, TextAlign.End, Modifier.weight(1f), onRight)
+            SoftkeyCell(right, TextAlign.End, Modifier.weight(1f), onRight, onRightLong)
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun SoftkeyCell(label: String, align: TextAlign, modifier: Modifier, onClick: () -> Unit) {
+private fun SoftkeyCell(label: String, align: TextAlign, modifier: Modifier, onClick: () -> Unit, onLong: (() -> Unit)? = null) {
     Box(
         modifier
             .fillMaxHeight()
-            .clickable(enabled = label.isNotEmpty(), onClick = onClick)
+            .combinedClickable(enabled = label.isNotEmpty(), onClick = onClick, onLongClick = onLong)
             .padding(horizontal = 14.dp),
         contentAlignment = when (align) {
             TextAlign.Start -> Alignment.CenterStart
@@ -418,42 +438,60 @@ fun BoxScope.S60ListPopup(
     onDismiss: () -> Unit,
     selectedIndex: Int = -1,
 ) {
-    var hi by remember { mutableIntStateOf(selectedIndex) }
+    // S60'ta seçenekler penceresinde her zaman bir satır vurgulu olur
+    var hi by remember { mutableIntStateOf(selectedIndex.coerceAtLeast(0)) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState(
+        initialFirstVisibleItemIndex = (selectedIndex - 2).coerceAtLeast(0)
+    )
     Box(
         Modifier
             .matchParentSize()
-            .background(Color(0x66000000))
+            .background(Color(0x55000000))
             .noRippleClick(onDismiss)
     )
-    Column(
-        Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .popupBackground()
-            .noRippleClick { }
-    ) {
-        if (title != null) {
-            S60Text(title, size = 17.sp, weight = FontWeight.Bold, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 6.dp))
-            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(Color(0x40FFFFFF)))
-        }
-        LazyColumn(Modifier.heightIn(max = 420.dp).padding(horizontal = 8.dp, vertical = 6.dp)) {
-            itemsIndexed(options) { i, opt ->
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .s60Highlight(i == hi)
-                        .clickable {
-                            hi = i
-                            onDismiss()
-                            opt.action()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 12.dp)
-                ) {
-                    S60Text(opt.label, size = 16.sp)
+    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+        // S60 tarzı küçük pencere: sol alttan, ekranın ~%80'i genişliğinde
+        Column(
+            Modifier
+                .padding(start = 8.dp, end = 8.dp, bottom = 4.dp)
+                .fillMaxWidth(if (title == null) 0.78f else 0.9f)
+                .s60Window()
+                .noRippleClick { }
+        ) {
+            if (title != null) {
+                S60Text(title, size = 16.sp, weight = FontWeight.Bold, modifier = Modifier.padding(14.dp, 10.dp, 14.dp, 6.dp))
+                Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(Color(0x40FFFFFF)))
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .heightIn(max = 380.dp)
+                    .s60Scrollbar(listState)
+                    .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
+            ) {
+                itemsIndexed(options) { i, opt ->
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .s60Highlight(i == hi)
+                            .clickable {
+                                hi = i
+                                onDismiss()
+                                opt.action()
+                            }
+                            .padding(horizontal = 11.dp, vertical = 10.dp)
+                    ) {
+                        S60Text(opt.label, size = 16.sp)
+                    }
                 }
             }
         }
-        SoftkeyBar("", "", "İptal", {}, {}, onDismiss)
+        SoftkeyBar(
+            "Seç", "", "İptal",
+            onLeft = { options.getOrNull(hi)?.let { onDismiss(); it.action() } },
+            onCenter = {},
+            onRight = onDismiss,
+        )
     }
 }
 
@@ -471,7 +509,8 @@ fun BoxScope.S60TextDialog(
         Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .popupBackground()
+            .padding(horizontal = 8.dp)
+            .s60Window()
             .noRippleClick { }
     ) {
         S60Text(title, size = 17.sp, weight = FontWeight.Bold, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 8.dp))
@@ -610,19 +649,54 @@ fun WlanGlyph(size: Dp, on: Boolean) {
     }
 }
 
-private val PopupShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+private val WindowShape = RoundedCornerShape(14.dp)
 
-/** Açılır menü arka planı: duvar kağıdının renklerinden (yoksa koyu metal) */
+/** S60 pencere arka planı: duvar kağıdının renklerinden (yoksa koyu metal), yuvarlak köşe, ince ışık kenarı */
 @Composable
-fun Modifier.popupBackground(): Modifier {
+fun Modifier.s60Window(): Modifier {
     val pal = com.s60.launcher.WallpaperStore.popupColors.value
     val colors = if (pal != null) listOf(pal.first, pal.second) else listOf(Color(0xF2363636), Color(0xF21A1A1A))
     return this
-        .clip(PopupShape)
-        .background(Brush.verticalGradient(colors), PopupShape)
-        .border(
-            1.dp,
-            Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x00FFFFFF))),
-            PopupShape
-        )
+        .clip(WindowShape)
+        .background(Brush.verticalGradient(colors), WindowShape)
+        .border(1.dp, Brush.verticalGradient(listOf(Color(0x80FFFFFF), Color(0x1AFFFFFF))), WindowShape)
+}
+
+/** S60 tarzı ince kaydırma çubuğu (sağ kenar) — liste */
+fun Modifier.s60Scrollbar(state: androidx.compose.foundation.lazy.LazyListState): Modifier = drawWithContent {
+    drawContent()
+    val info = state.layoutInfo
+    val total = info.totalItemsCount
+    val visible = info.visibleItemsInfo
+    if (total == 0 || visible.isEmpty() || visible.size >= total) return@drawWithContent
+    val itemH = visible.first().size.coerceAtLeast(1)
+    val first = state.firstVisibleItemIndex + state.firstVisibleItemScrollOffset / itemH.toFloat()
+    drawScrollbar(first, visible.size, total)
+}
+
+/** S60 tarzı ince kaydırma çubuğu — ızgara */
+fun Modifier.s60Scrollbar(state: androidx.compose.foundation.lazy.grid.LazyGridState, columns: Int): Modifier = drawWithContent {
+    drawContent()
+    val info = state.layoutInfo
+    val total = info.totalItemsCount
+    val visible = info.visibleItemsInfo
+    if (total == 0 || visible.isEmpty() || visible.size >= total) return@drawWithContent
+    val rows = (total + columns - 1) / columns
+    val visRows = (visible.size + columns - 1) / columns
+    val itemH = visible.first().size.height.coerceAtLeast(1)
+    val firstRow = state.firstVisibleItemIndex / columns + state.firstVisibleItemScrollOffset / itemH.toFloat()
+    drawScrollbar(firstRow, visRows, rows)
+}
+
+private fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.drawScrollbar(first: Float, visible: Int, total: Int) {
+    if (visible >= total) return
+    val w = 3.dp.toPx()
+    val x = size.width - w - 3.dp.toPx()
+    val pad = 6.dp.toPx()
+    val trackH = size.height - pad * 2
+    val thumbH = (trackH * visible / total).coerceAtLeast(28.dp.toPx())
+    val progress = (first / (total - visible).coerceAtLeast(1)).coerceIn(0f, 1f)
+    val top = pad + (trackH - thumbH) * progress
+    drawRoundRect(Color(0x33FFFFFF), Offset(x, pad), Size(w, trackH), CornerRadius(w))
+    drawRoundRect(Color(0xD9FFFFFF), Offset(x, top), Size(w, thumbH), CornerRadius(w))
 }

@@ -54,6 +54,9 @@ import androidx.compose.foundation.lazy.itemsIndexed as listItemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
 
 fun iconDp(prefs: Prefs) = when (prefs.iconSize) {
     0 -> 44.dp
@@ -68,6 +71,7 @@ private sealed class Overlay {
     data class NewFolder(val app: AppEntry) : Overlay()
     data class AddShortcut(val app: AppEntry) : Overlay()
     data class FolderMenu(val folder: MenuItem.Folder) : Overlay()
+    data object ViewPick : Overlay()
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -180,48 +184,73 @@ fun MenuScreen(
                 }
                 Unit
             }
-            if (prefs.menuView == Prefs.VIEW_LIST && !searching) {
-                val listState = rememberLazyListState()
-                LaunchedEffect(folder) { listState.scrollToItem(0) }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                ) {
-                    listItemsIndexed(items, key = { _, it2 -> it2.id }) { _, item ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .s60Highlight(item.id == selectedId || item.id == m?.id)
-                                .combinedClickable(onClick = { tap(item) }, onLongClick = { onLong(item) })
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            MenuItemIcon(item, 36.dp, running)
-                            Spacer(Modifier.width(14.dp))
-                            S60Text(item.label, size = 17.sp, modifier = Modifier.weight(1f))
+            val view = if (searching) Prefs.VIEW_GRID else prefs.menuView
+            when (view) {
+                Prefs.VIEW_LIST -> {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(folder) { listState.scrollToItem(0) }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f).fillMaxWidth().s60Scrollbar(listState),
+                        contentPadding = PaddingValues(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                    ) {
+                        listItemsIndexed(items, key = { _, it2 -> it2.id }) { _, item ->
+                            val sel = item.id == selectedId || item.id == m?.id
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .s60Highlight(sel)
+                                    .combinedClickable(onClick = { tap(item) }, onLongClick = { onLong(item) })
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                MenuItemIcon(item, 36.dp, running, animate = sel)
+                                Spacer(Modifier.width(14.dp))
+                                S60Text(item.label, size = 17.sp, modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(prefs.menuColumns),
-                    state = gridState,
+                Prefs.VIEW_HORSESHOE, Prefs.VIEW_VSHAPE -> ArcMenu(
+                    items = items,
+                    vShape = view == Prefs.VIEW_VSHAPE,
+                    selectedId = selectedId,
+                    running = running,
+                    iconSize = 46.dp,
+                    onSelect = { if (moving != null) dropAt(it) else selectedId = it.id },
+                    onOpen = { if (moving != null) dropAt(it) else open(it) },
+                    onLong = onLong,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                ) {
-                    itemsIndexed(items, key = { _, it2 -> it2.id }) { _, item ->
-                        Column(
-                            Modifier
-                                .padding(4.dp)
-                                .s60Highlight(item.id == selectedId || item.id == m?.id)
-                                .combinedClickable(onClick = { tap(item) }, onLongClick = { onLong(item) })
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            MenuItemIcon(item, icon, running)
-                            Spacer(Modifier.height(6.dp))
-                            S60Text(item.label, size = 13.sp, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                )
+                else -> BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val landscape = maxWidth > maxHeight
+                    val cols = if (landscape) prefs.menuColumns + 1 else prefs.menuColumns
+                    val rows = if (landscape) 3 else 4
+                    // S60: ekrana tam 12 simge (3 x 4) sığar
+                    val cellH = if (prefs.fitTwelve && !searching) (maxHeight - 16.dp) / rows else null
+                    val cellIcon = if (cellH != null) minOf(icon, cellH - 44.dp).coerceAtLeast(32.dp) else icon
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(cols),
+                        state = gridState,
+                        modifier = Modifier.fillMaxSize().s60Scrollbar(gridState, cols),
+                        contentPadding = PaddingValues(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    ) {
+                        itemsIndexed(items, key = { _, it2 -> it2.id }) { _, item ->
+                            val sel = item.id == selectedId || item.id == m?.id
+                            Column(
+                                Modifier
+                                    .then(if (cellH != null) Modifier.height(cellH) else Modifier)
+                                    .padding(3.dp)
+                                    .s60Highlight(sel)
+                                    .combinedClickable(onClick = { tap(item) }, onLongClick = { onLong(item) })
+                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                            ) {
+                                MenuItemIcon(item, cellIcon, running, animate = sel)
+                                Spacer(Modifier.height(6.dp))
+                                S60Text(item.label, size = 13.sp, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                            }
                         }
                     }
                 }
@@ -259,9 +288,7 @@ fun MenuScreen(
                     items.firstOrNull { it.id == selectedId }?.takeIf { !searching }?.let { sel ->
                         S60Option("Taşı: ${sel.label}") { moving = sel }
                     },
-                    S60Option(if (prefs.menuView == Prefs.VIEW_LIST) "Izgara görünümü" else "Liste görünümü") {
-                        prefs.menuView = if (prefs.menuView == Prefs.VIEW_LIST) Prefs.VIEW_GRID else Prefs.VIEW_LIST
-                    },
+                    S60Option("Menü görünümü…") { overlay = Overlay.ViewPick },
                     S60Option(
                         if (prefs.homeStyle == Prefs.STYLE_N95) "Ana ekran: N96 düzenine geç" else "Ana ekran: N95 düzenine geç"
                     ) {
@@ -310,6 +337,17 @@ fun MenuScreen(
                 onOk = { name -> if (name.isNotEmpty() && name != Prefs.TOP) prefs.assignFolder(o.app.key, name) },
                 onDismiss = { if (overlay == o) overlay = null }
             )
+            Overlay.ViewPick -> {
+                val views = MENU_VIEWS
+                S60ListPopup(
+                    title = "Menü görünümü",
+                    options = views.map { (id, name) ->
+                        S60Option((if (prefs.menuView == id) "● " else "○ ") + name) { prefs.menuView = id }
+                    },
+                    onDismiss = { if (overlay == o) overlay = null },
+                    selectedIndex = views.indexOfFirst { it.first == prefs.menuView }
+                )
+            }
             is Overlay.FolderMenu -> S60ListPopup(
                 title = o.folder.name,
                 options = listOf(
@@ -368,13 +406,39 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
     }
 }
 
-/** Menü simgesi: uygulama ya da klasör; son kullanılan uygulamalarda mavi nokta (S60'daki gibi) */
+/**
+ * Menü simgesi: uygulama ya da klasör.
+ * Klasörlerin üstünde içindeki ilk uygulamaların küçük amblemleri, son kullanılan uygulamalarda mavi nokta,
+ * seçili simgede (ayar açıksa) hafif "nefes alma" animasyonu.
+ */
 @Composable
-private fun MenuItemIcon(item: MenuItem, size: androidx.compose.ui.unit.Dp, running: Set<String>) {
-    Box {
+fun MenuItemIcon(item: MenuItem, size: androidx.compose.ui.unit.Dp, running: Set<String>, animate: Boolean = false) {
+    val scale = if (animate && UiState.animateIcons.value) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "nefes")
+        t.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.09f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(850, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                androidx.compose.animation.core.RepeatMode.Reverse
+            ),
+            label = "olcek"
+        ).value
+    } else 1f
+    Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) {
         when (item) {
             is MenuItem.App -> AppIcon(item.app, size)
-            is MenuItem.Folder -> FolderIcon(size)
+            is MenuItem.Folder -> Box(Modifier.size(size)) {
+                FolderIcon(size)
+                // amblem: klasördeki ilk iki uygulama
+                val mini = size * 0.40f
+                item.apps.getOrNull(1)?.let {
+                    AppIcon(it, mini, Modifier.align(Alignment.BottomEnd).offset(x = -(mini * 0.55f), y = -(size * 0.12f)))
+                }
+                item.apps.getOrNull(0)?.let {
+                    AppIcon(it, mini, Modifier.align(Alignment.BottomEnd).offset(x = -(size * 0.06f), y = -(size * 0.08f)))
+                }
+            }
         }
         val isRunning = when (item) {
             is MenuItem.App -> item.app.pkg in running
@@ -391,3 +455,11 @@ private fun MenuItemIcon(item: MenuItem, size: androidx.compose.ui.unit.Dp, runn
         }
     }
 }
+
+/** Menü görünümleri (N96: ızgara, liste, at nalı, V şekli) */
+val MENU_VIEWS = listOf(
+    Prefs.VIEW_GRID to "Izgara",
+    Prefs.VIEW_LIST to "Liste",
+    Prefs.VIEW_HORSESHOE to "At nalı",
+    Prefs.VIEW_VSHAPE to "V şekli",
+)
