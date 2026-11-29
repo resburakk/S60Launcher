@@ -34,6 +34,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
 import com.s60.launcher.ui.MenuScreen
@@ -95,20 +96,20 @@ class MainActivity : ComponentActivity() {
                 if (showBar) c.show(WindowInsetsCompat.Type.statusBars()) else c.hide(WindowInsetsCompat.Type.statusBars())
             }
 
-            // OLED siyah kenarlar: üstte ve altta simetrik, keskin siyah bant — ekran o kısımlarda yokmuş gibi
+            // OLED ekran çerçevesi: dört kenar keskin siyah — ekran o kısımlarda yokmuş gibi
             androidx.compose.foundation.layout.BoxWithConstraints(
                 Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)
             ) {
-            val bar = if (prefs.blackBars) maxHeight * (prefs.blackBarSize / 100f) else 0.dp
-            Column(Modifier.fillMaxSize()) {
-            androidx.compose.foundation.layout.Spacer(Modifier.height(bar))
+            val frame = screenFrame(maxWidth, maxHeight, prefs)
             Column(
                 Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
+                    .align(androidx.compose.ui.Alignment.Center)
+                    .size(frame.width, frame.height)
                     .clipToBounds()
-                    // kenarlar sistem çubuklarının yerini kapladığı için içerik ayrıca boşluk bırakmasın
-                    .consumeWindowInsets(PaddingValues(top = bar, bottom = bar))
+                    // çerçeve sistem çubuklarının yerini kapladığı için içerik ayrıca boşluk bırakmasın
+                    .consumeWindowInsets(
+                        PaddingValues(top = frame.top, bottom = frame.top, start = frame.side, end = frame.side)
+                    )
             ) {
             // Bildirim çubuğu gizliyse, bilgileri S60 tarzı kendi şeridimizde göster
             // Ana ekranda büyük N95/N96 başlığı zaten saat, sinyal ve pili gösteriyor: şerit sadece diğer ekranlarda
@@ -157,7 +158,6 @@ class MainActivity : ComponentActivity() {
             }
             }
             }
-            androidx.compose.foundation.layout.Spacer(Modifier.height(bar))
             }
             }
         }
@@ -185,5 +185,31 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         getSystemService(LauncherApps::class.java)?.unregisterCallback(callback)
         super.onDestroy()
+    }
+}
+
+/** Çerçeve içindeki görünür ekran: genişlik, yükseklik ve kenar kalınlıkları */
+data class ScreenFrame(
+    val width: androidx.compose.ui.unit.Dp,
+    val height: androidx.compose.ui.unit.Dp,
+    val top: androidx.compose.ui.unit.Dp,
+    val side: androidx.compose.ui.unit.Dp,
+)
+
+/**
+ * 0: çerçeve yok (tam ekran)
+ * 1: kenarlar — üst/alt ve sağ/sol ayrı ayrı yüzde olarak, her iki tarafta eşit
+ * 2: N96 oranı — 240 x 320 (3:4) ekran, yanlarda eşit kenar, üst/alt eşit
+ */
+fun screenFrame(w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, prefs: Prefs): ScreenFrame {
+    if (!prefs.blackBars) return ScreenFrame(w, h, 0.dp, 0.dp)
+    val side = w * (prefs.sideBarSize / 100f)
+    val cw = w - side * 2
+    return if (prefs.frameMode == 2) {
+        val ch = minOf(cw * (4f / 3f), h)
+        ScreenFrame(cw, ch, (h - ch) / 2, side)
+    } else {
+        val top = h * (prefs.blackBarSize / 100f)
+        ScreenFrame(cw, h - top * 2, top, side)
     }
 }

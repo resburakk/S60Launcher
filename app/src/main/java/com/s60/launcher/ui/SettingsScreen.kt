@@ -200,13 +200,35 @@ fun SettingsScreen(repo: AppRepository, prefs: Prefs, onExit: () -> Unit) {
         },
         SettingRow("Otomatik klasörler", onOff(prefs.autoFolders)) { prefs.autoFolders = !prefs.autoFolders },
         SettingRow("Yukarı kaydırınca menü", onOff(prefs.swipeUpForMenu)) { prefs.swipeUpForMenu = !prefs.swipeUpForMenu },
-        SettingRow("Siyah kenarlar (OLED)", if (prefs.blackBars) "Açık — üstte ve altta %${prefs.blackBarSize}" else "Kapalı") {
-            prefs.blackBars = !prefs.blackBars
+        SettingRow(
+            "Ekran çerçevesi (OLED siyah kenar)",
+            if (!prefs.blackBars) "Kapalı"
+            else if (prefs.frameMode == 2) "N96 oranı (3:4)" else "Kenarlar"
+        ) {
+            overlay = SetOverlay.Choice(
+                "Ekran çerçevesi",
+                listOf("Kapalı (tam ekran)", "N96 oranı — 240 x 320 (3:4)", "Kenarlar — üst/alt ve yan yüzde"),
+                if (!prefs.blackBars) 0 else if (prefs.frameMode == 2) 1 else 2
+            ) {
+                when (it) {
+                    0 -> prefs.blackBars = false
+                    1 -> { prefs.blackBars = true; prefs.frameMode = 2 }
+                    else -> { prefs.blackBars = true; prefs.frameMode = 1 }
+                }
+                Unit
+            }
         },
-        SettingRow("Siyah kenar yüksekliği", "%${prefs.blackBarSize}") {
-            val opts = listOf(3, 4, 5, 6, 7, 8)
-            overlay = SetOverlay.Choice("Siyah kenar yüksekliği", opts.map { "%$it" + if (it == 5) " (varsayılan)" else "" }, opts.indexOf(prefs.blackBarSize)) {
+        SettingRow("Yan kenar kalınlığı", "%${prefs.sideBarSize}") {
+            val opts = listOf(0, 2, 4, 6, 8, 10)
+            overlay = SetOverlay.Choice("Yan kenar kalınlığı (sağ ve sol)", opts.map { "%$it" }, opts.indexOf(prefs.sideBarSize)) {
+                prefs.sideBarSize = opts[it]
+            }
+        },
+        SettingRow("Üst/alt kenar yüksekliği", if (prefs.frameMode == 2) "N96 oranında otomatik" else "%${prefs.blackBarSize}") {
+            val opts = listOf(4, 6, 8, 10, 12, 15, 18)
+            overlay = SetOverlay.Choice("Üst/alt kenar (Kenarlar modunda)", opts.map { "%$it" }, opts.indexOf(prefs.blackBarSize)) {
                 prefs.blackBarSize = opts[it]
+                prefs.frameMode = 1
             }
         },
         SettingRow(

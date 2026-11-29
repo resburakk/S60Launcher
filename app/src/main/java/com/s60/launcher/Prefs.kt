@@ -33,7 +33,11 @@ class Prefs(context: Context) {
     /** OLED siyah kenarlar (üst ve alt, simetrik) */
     var blackBars by boolPref("black_bars", true)
     /** Kenar yüksekliği, ekran yüksekliğinin yüzdesi */
-    var blackBarSize by intPref("black_bar_size", 5)
+    var blackBarSize by intPref("black_bar_size", 10)
+    /** Sağ/sol kenar kalınlığı, ekran genişliğinin yüzdesi */
+    var sideBarSize by intPref("side_bar_size", 6)
+    /** Çerçeve modu: 1 = kenarlar (yüzde), 2 = N96 oranı 3:4 */
+    var frameMode by intPref("frame_mode", 2)
 
     /** Ana ekrandaki kısayol simgelerinin arkasındaki bar */
     var shortcutBarVisible by boolPref("shortcut_bar_visible", true)
